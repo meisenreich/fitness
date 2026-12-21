@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>Hang &amp; Pull</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--line:#334155;--txt:#e2e8f0;--mut:#94a3b8;--acc:#f97316;--ok:#22c55e;--bad:#ef4444}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif}
+  body{padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
+  header{padding:14px 16px 4px;font-weight:700;font-size:20px}
+  main{padding:0 16px}
+  .view{display:none}.view.on{display:block}
+  .card{background:var(--card);border-radius:16px;padding:16px;margin:12px 0}
+  h2{font-size:15px;color:var(--mut);margin:0 0 8px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  .big{font-size:84px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;line-height:1.05;margin:8px 0}
+  .big.run{color:var(--acc)}
+  .sub{text-align:center;color:var(--mut);min-height:22px}
+  button{font:inherit;border:0;border-radius:14px;padding:14px 16px;background:var(--line);color:var(--txt);font-weight:600}
+  button.pri{background:var(--acc);color:#111}
+  button.stop{background:var(--bad);color:#fff}
+  button.wide{width:100%;font-size:20px;padding:20px}
+  button:active{transform:scale(.97)}
+  .row{display:flex;gap:10px;align-items:center}
+  .row>*{flex:1}
+  label{display:block;color:var(--mut);font-size:14px;margin:10px 0 4px}
+  select,input{width:100%;font:inherit;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--txt)}
+  .stat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}
+  .stat:last-child{border:0}
+  .stat b{font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:8px}
+  .cnt{display:flex;align-items:center;gap:12px}
+  .cnt button{width:84px;height:84px;font-size:40px;border-radius:50%}
+  .cnt .big{flex:1;margin:0}
+  ul{list-style:none;margin:0;padding:0}
+  li{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+  li:last-child{border:0}
+  li .x{background:none;color:var(--mut);padding:4px 10px}
+  .day{color:var(--mut);font-size:14px;margin-top:10px}
+  nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;background:none;border-radius:0;padding:14px 4px;color:var(--mut);font-size:14px}
+  nav button.on{color:var(--acc)}
+  canvas{width:100%;height:160px;display:block}
+  .pb{color:var(--ok);font-weight:700}
+  .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ok);color:#052e16;padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none}
+  .toast.on{opacity:1}
+  .small{font-size:13px;color:var(--mut)}
+  .chk{display:flex;align-items:center;gap:10px;margin:8px 0}
+  .chk input{width:22px;height:22px}
+  .days{display:flex;gap:6px;flex-wrap:wrap}
+  .dchip input{display:none}
+  .dchip span{display:inline-block;min-width:42px;text-align:center;padding:10px 6px;border-radius:10px;background:var(--line);color:var(--mut);font-weight:600}
+  .dchip input:checked+span{background:var(--acc);color:#111}
+  .pex{border-top:1px solid var(--line);padding:6px 0 10px}
+  .pex:first-child{border:0}
+  .stat button{padding:10px 18px;background:var(--acc);color:#111}
+  .plan{text-align:center;color:var(--acc);font-weight:600;min-height:0;margin-top:4px}
+  .seg{display:flex;gap:6px;margin:12px 0 0}
+  .seg button{flex:1;padding:12px 4px;font-size:15px}
+  .seg button.on{background:var(--acc);color:#111}
+  .seg button:disabled{opacity:.5}
+</style>
+</head>
+<body>
+<header id="title">Dead Hang</header>
+<main>
+
+<!-- ============ DEAD HANG ============ -->
+<section class="view on" id="v-hang">
+  <div class="seg" id="exSeg">
+    <button data-ex="hang">Hang</button>
+    <button data-ex="squat">Squat</button>
+    <button data-ex="horse">Reiter</button>
+    <button data-ex="bear">Bear</button>
+  </div>
+  <div class="card">
+    <div class="big" id="hTime">0,0</div>
+    <div class="sub" id="hSub">Bereit</div>
+    <div class="sub plan" id="hPlan"></div>
+    <div class="sub" id="hMic" style="display:none;color:var(--acc)">🎤 Hört zu – sag „Stopp“</div>
+    <button class="pri wide" id="hBtn">Start</button>
+  </div>
+  <div class="card">
+    <label for="hVar">Variante</label>
+    <select id="hVar"></select>
+    <div class="row">
+      <div><label for="hTarget">Ziel (Sek., optional)</label><input id="hTarget" type="number" inputmode="numeric" min="0" placeholder="z. B. 60"></div>
+      <div><label for="hCd">Countdown (Sek.)</label><input id="hCd" type="number" inputmode="numeric" min="0" value="3"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Bestwerte & Letzte</h2>
+    <div id="hStats"></div>
+  </div>
+</section>
+
+<!-- ============ KLIMMZÜGE ============ -->
+<section class="view" id="v-pull">
+  <div class="card">
+    <div class="cnt">
+      <button id="pMinus" aria-label="minus">−</button>
+      <div class="big" id="pReps">0</div>
+      <button id="pPlus" class="pri" aria-label="plus">+</button>
+    </div>
+    <div class="sub" id="pSub">Wiederholungen</div>
+    <div class="sub plan" id="pPlan"></div>
+    <button class="pri wide" id="pSave">Satz speichern</button>
+  </div>
+  <div class="card">
+    <label for="pVar">Variante</label>
+    <select id="pVar">
+      <option>Klimmzug (Obergriff)</option>
+      <option>Chin-up (Untergriff)</option>
+      <option>Neutralgriff</option>
+      <option>Negativ (exzentrisch)</option>
+      <option>Mit Widerstandsband</option>
+      <option>Mit Zusatzgewicht</option>
+    </select>
+    <div class="row">
+      <div><label for="pKg">Zusatz-/Band-kg</label><input id="pKg" type="number" inputmode="decimal" step="0.5" placeholder="0"></div>
+      <div><label for="pRest">Pause (Sek.)</label><input id="pRest" type="number" inputmode="numeric" min="0" value="120"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Heute</h2>
+    <ul id="pToday"></ul>
+    <div class="stat"><span>Gesamt heute</span><b id="pTotal">0</b></div>
+    <div class="stat"><span>Bester Satz (alle Zeit)</span><b id="pBest">–</b></div>
+  </div>
+</section>
+
+<!-- ============ PLAN ============ -->
+<section class="view" id="v-plan">
+  <div id="planMain"></div>
+  <div class="card">
+    <h2 id="planFormTitle">Plan einrichten</h2>
+    <label>Trainingstage</label>
+    <div class="days" id="planDays"></div>
+    <label for="planTempo">Steigerungstempo</label>
+    <select id="planTempo">
+      <option value="vorsichtig">Vorsichtig – nach 3 erfolgreichen Einheiten</option>
+      <option value="normal" selected>Normal – nach 2 erfolgreichen Einheiten</option>
+      <option value="ehrgeizig">Ehrgeizig – nach jeder erfolgreichen Einheit</option>
+    </select>
+    <label>Übungen (an = im Plan)</label>
+    <div id="planEx"></div>
+    <button class="pri wide" id="planSave" style="margin-top:14px">Plan starten</button>
+    <button class="wide" id="planOff" style="margin-top:10px;display:none">Plan ausschalten</button>
+    <p class="small">Die Ziele kannst du jederzeit hier überschreiben. Die App passt sie danach automatisch weiter an.</p>
+  </div>
+  <div class="card small">
+    <b>So passt sich der Plan an</b><br>
+    • Eine Einheit ist <b>geschafft</b>, wenn alle Sätze das Ziel erreichen. Klar übertroffen (Halten +15 %, Klimmzüge +2) zählt doppelt.<br>
+    • Nach genug geschafften Einheiten steigt das Ziel (Halten +10 %, mind. +5 s; Klimmzüge +1 Wdh.; ab 12 Wdh. ein Satz mehr und zurück auf 8).<br>
+    • <b>Regelmäßig</b> (≥ 80 % der Plantage in 14 Tagen): Steigerung eine Einheit früher.<br>
+    • <b>Training lässt nach</b> (&lt; 50 %): keine Steigerung, bis es wieder regelmäßiger wird.<br>
+    • <b>Pause</b> seit dem letzten Training: ab 7 Tagen −10 %, ab 14 Tagen −20 %, ab 28 Tagen −30 %.<br>
+    • Zweimal hintereinander deutlich verfehlt (&lt; 80 %): Ziel −10 %.<br>
+    • Ausgewertet wird jeweils am Folgetag – das heutige Training wirkt also ab dem nächsten Mal.
+  </div>
+</section>
+
+<!-- ============ VERLAUF ============ -->
+<section class="view" id="v-hist">
+  <div class="card">
+    <h2>Dead Hang – bester pro Tag (Sek.)</h2>
+    <canvas id="c-hang"></canvas>
+  </div>
+  <div class="card">
+    <h2>Deep Squat – bester pro Tag (Sek.)</h2>
+    <canvas id="c-squat"></canvas>
+  </div>
+  <div class="card">
+    <h2>Reiterstand – bester pro Tag (Sek.)</h2>
+    <canvas id="c-horse"></canvas>
+  </div>
+  <div class="card">
+    <h2>Bear Plank – bester pro Tag (Sek.)</h2>
+    <canvas id="c-bear"></canvas>
+  </div>
+  <div class="card">
+    <h2>Klimmzüge – gesamt pro Tag</h2>
+    <canvas id="cPull"></canvas>
+  </div>
+  <div class="card">
+    <h2>Diese Woche</h2>
+    <div id="week"></div>
+  </div>
+  <div class="card">
+    <h2>Einträge</h2>
+    <div id="log"></div>
+  </div>
+</section>
+
+<!-- ============ EINSTELLUNGEN ============ -->
+<section class="view" id="v-set">
+  <div class="card">
+    <h2>Signale</h2>
+    <div class="chk"><input type="checkbox" id="sSound" checked><label for="sSound" style="margin:0">Töne</label></div>
+    <div class="chk"><input type="checkbox" id="sVib" checked><label for="sVib" style="margin:0">Vibration</label></div>
+    <div class="chk"><input type="checkbox" id="sTick" checked><label for="sTick" style="margin:0">Piep alle 10 Sek. bei Halteübungen</label></div>
+  </div>
+  <div class="card">
+    <h2>Sprachsteuerung (Halteübungen)</h2>
+    <div class="chk"><input type="checkbox" id="sVoice"><label for="sVoice" style="margin:0">Mit Sprachbefehl stoppen</label></div>
+    <p class="small">Während Countdown und Halten hört die App zu. Befehle: <b>„Stopp“</b>, „Halt“, „Fertig“, „Ende“ (im Countdown auch „Abbrechen“). Die gespeicherte Zeit ist der Moment, in dem du zu sprechen beginnst. Beim ersten Mal fragt Chrome nach dem Mikrofon. Braucht meist Internet.</p>
+    <p class="small" id="voiceInfo"></p>
+  </div>
+  <div class="card">
+    <h2>Daten sichern</h2>
+    <p class="small">Alle Daten liegen nur auf diesem Handy. Exportiere regelmäßig eine Sicherung (z. B. nach Google Drive).</p>
+    <div class="row"><button id="exJson">Export JSON</button><button id="exCsv">Export CSV</button></div>
+    <label for="imFile">Import (JSON-Sicherung)</label>
+    <input type="file" id="imFile" accept="application/json,.json">
+    <p class="small" id="persist"></p>
+  </div>
+  <div class="card small">Version 5 · Halteübungen, Klimmzüge, adaptiver Plan · offline nutzbar · keine Konten, keine Cloud</div>
+</section>
+
+</main>
+
+<nav>
+  <button class="on" data-v="hang">Halten</button>
+  <button data-v="pull">Klimmz.</button>
+  <button data-v="plan">Plan</button>
+  <button data-v="hist">Verlauf</button>
+  <button data-v="set">Einst.</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+/* ---------- Speicher: IndexedDB (übersteht App-Updates) ---------- */
+let db;
+function openDB(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('hangpull', 1);
+    r.onupgradeneeded = () => {
+      const s = r.result.createObjectStore('entries', {keyPath:'id', autoIncrement:true});
+      s.createIndex('ts','ts');
+    };
+    r.onsuccess = () => { db = r.result; res(); };
+    r.onerror = () => rej(r.error);
+  });
+}
+function tx(mode){ return db.transaction('entries', mode).objectStore('entries'); }
+function addEntry(e){ return new Promise(r => { tx('readwrite').add(e).onsuccess = ev => r(ev.target.result); }); }
+function delEntry(id){ return new Promise(r => { tx('readwrite').delete(id).onsuccess = r; }); }
+function allEntries(){ return new Promise(r => { tx('readonly').getAll().onsuccess = ev => r(ev.target.result.sort((a,b)=>a.ts-b.ts)); }); }
+function clearAll(){ return new Promise(r => { tx('readwrite').clear().onsuccess = r; }); }
+
+/* ---------- Einstellungen (localStorage, unkritisch) ---------- */
+const SET_KEYS = ['sSound','sVib','sTick','sVoice'];
+const FIELD_KEYS = ['hCd','pVar','pKg','pRest'];
+
+/* ---------- Halteübungen ---------- */
+const EX = {
+  hang:  {name:'Dead Hang',   short:'Hang',   cue:'An die Stange …',      color:'#f97316',
+          vars:['Beidarmig passiv','Beidarmig aktiv','Einarmig links','Einarmig rechts']},
+  squat: {name:'Deep Squat',  short:'Squat',  cue:'Runter in die Hocke …', color:'#38bdf8',
+          vars:['Ohne Hilfe','Mit Festhalten','Fersen erhöht','Mit Gewicht (Goblet)']},
+  horse: {name:'Reiterstand', short:'Reiter', cue:'In den Stand …',       color:'#a78bfa',
+          vars:['Hoch (Einsteiger)','Mittel','Tief (Oberschenkel waagerecht)','Tief mit Armhaltung']},
+  bear:  {name:'Bear Plank',  short:'Bear',   cue:'Knie leicht anheben …', color:'#facc15',
+          vars:['Standard (Knie knapp über Boden)','Mit Schulter-Taps','Ein Bein gehoben (wechselnd)','Mit Gewichtsweste']}
+};
+const HOLD = Object.keys(EX);
+let curEx = HOLD.includes(localStorage.getItem('hEx')) ? localStorage.getItem('hEx') : 'hang';
+function selectEx(ex){
+  curEx = ex; localStorage.setItem('hEx', ex);
+  document.querySelectorAll('#exSeg button').forEach(b => b.classList.toggle('on', b.dataset.ex === ex));
+  $('hVar').innerHTML = EX[ex].vars.map(v => `<option>${v}</option>`).join('');
+  const v = localStorage.getItem('hVar_'+ex); if (v && EX[ex].vars.includes(v)) $('hVar').value = v;
+  $('hTarget').value = planOn(ex) ? plan.ex[ex].target : (localStorage.getItem('hTarget_'+ex) || '');
+  $('hTime').textContent = '0,0'; $('hSub').textContent = 'Bereit';
+  if (document.querySelector('nav button.on').dataset.v === 'hang') $('title').textContent = EX[ex].name;
+  if (entries) refresh();
+}
+document.querySelectorAll('#exSeg button').forEach(b => b.onclick = () => { if (hState === 'idle') selectEx(b.dataset.ex); });
+$('hVar').onchange = () => { localStorage.setItem('hVar_'+curEx, $('hVar').value); refresh(); };
+$('hTarget').onchange = () => localStorage.setItem('hTarget_'+curEx, $('hTarget').value);
+const exLock = on => document.querySelectorAll('#exSeg button').forEach(b => b.disabled = on && b.dataset.ex !== curEx);
+function loadSettings(){
+  SET_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) $(k).checked = v === '1'; $(k).onchange = () => localStorage.setItem(k, $(k).checked ? '1':'0'); });
+  FIELD_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) $(k).value = v; $(k).onchange = () => { localStorage.setItem(k, $(k).value); refresh(); }; });
+}
+
+/* ---------- Signale ---------- */
+let ac;
+function beep(freq=880, ms=150){
+  if (!$('sSound').checked) return;
+  try{
+    ac = ac || new (window.AudioContext||window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(ac.destination);
+    g.gain.setValueAtTime(.25, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + ms/1000);
+    o.start(); o.stop(ac.currentTime + ms/1000);
+  }catch(_){}
+}
+function vib(p){ if ($('sVib').checked && navigator.vibrate) navigator.vibrate(p); }
+function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('on'); setTimeout(()=>el.classList.remove('on'),1800); }
+
+/* ---------- Bildschirm wach halten ---------- */
+let wl = null, wantWake = false;
+async function wake(on){
+  wantWake = on;
+  try{
+    if (on && 'wakeLock' in navigator && !wl){ wl = await navigator.wakeLock.request('screen'); wl.onrelease = () => wl = null; }
+    if (!on && wl){ await wl.release(); wl = null; }
+  }catch(_){}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wantWake) wake(true); });
+
+/* ---------- Sprachbefehle ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const STOP_WORDS = /\b(stopp?|halt|fertig|ende|schluss)\b/i;
+const CANCEL_WORDS = /\babbrechen\b/i;
+const voice = {
+  rec: null, on: false, speechAt: 0, handler: null,
+  start(handler){
+    this.handler = handler;
+    if (!SR || !$('sVoice').checked || this.on) return;
+    this.on = true; this.speechAt = 0;
+    const r = this.rec = new SR();
+    r.lang = 'de-DE'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+    r.onspeechstart = () => { this.speechAt = performance.now(); };
+    r.onresult = ev => {
+      for (let i = ev.resultIndex; i < ev.results.length; i++){
+        for (let a = 0; a < ev.results[i].length; a++){
+          const t = ev.results[i][a].transcript;
+          if (STOP_WORDS.test(t)) return this.fire('stop');
+          if (CANCEL_WORDS.test(t)) return this.fire('cancel');
+        }
+      }
+    };
+    r.onerror = ev => {
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed'){ this.on = false; $('voiceInfo').textContent = 'Mikrofon nicht erlaubt – in Chrome: Website-Einstellungen → Mikrofon → Zulassen.'; }
+      else if (ev.error === 'network'){ $('voiceInfo').textContent = 'Spracherkennung braucht hier Internet.'; }
+    };
+    // Android beendet die Erkennung nach Sprechpausen -> automatisch neu starten
+    r.onend = () => { if (this.on) setTimeout(() => { if (this.on) try{ r.start(); }catch(_){} }, 150); };
+    try{ r.start(); }catch(_){}
+    voiceBadge(true);
+  },
+  fire(kind){
+    const h = this.handler, at = this.speechAt; this.stop();
+    if (h) h(kind, at);
+  },
+  stop(){
+    this.on = false; this.handler = null; voiceBadge(false);
+    if (this.rec){ try{ this.rec.abort(); }catch(_){} this.rec = null; }
+  }
+};
+function voiceBadge(on){ $('hMic').style.display = on ? 'block' : 'none'; }
+
+/* ---------- Hilfen ---------- */
+const fmtSec = s => s.toFixed(1).replace('.', ',');
+const dayKey = ts => { const d = new Date(ts); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const dayLabel = k => { const [y,m,d] = k.split('-'); return new Date(y, m-1, d).toLocaleDateString('de-DE',{weekday:'short', day:'2-digit', month:'2-digit'}); };
+const todayKey = () => dayKey(Date.now());
+const timeLabel = ts => new Date(ts).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+
+/* ---------- HALTE-TIMER (Hang, Squat, Reiterstand) ---------- */
+let hState = 'idle', hStart = 0, hRaf = 0, hLastTick = 0, hTargetHit = false, hCdTimer = 0;
+function hRender(){
+  const s = (performance.now() - hStart)/1000;
+  $('hTime').textContent = fmtSec(s);
+  const tick = Math.floor(s/10);
+  if ($('sTick').checked && tick > hLastTick){ hLastTick = tick; beep(660,80); }
+  const tgt = +$('hTarget').value;
+  if (tgt > 0 && !hTargetHit && s >= tgt){ hTargetHit = true; beep(1200,400); vib([200,100,200]); $('hSub').textContent = 'Ziel erreicht! Weiter so'; }
+  hRaf = requestAnimationFrame(hRender);
+}
+function hGo(){
+  hState = 'run'; hStart = performance.now(); hLastTick = 0; hTargetHit = false;
+  $('hTime').classList.add('run'); $('hSub').textContent = 'Läuft – tippen zum Stoppen';
+  $('hBtn').textContent = 'Stopp'; $('hBtn').className = 'stop wide';
+  beep(1200,250); vib(150);
+  hRender();
+}
+async function hStop(save, stopAt){
+  cancelAnimationFrame(hRaf); clearInterval(hCdTimer); voice.stop();
+  const end = stopAt || performance.now();
+  const sec = hState === 'run' ? Math.max(0, (end - hStart)/1000) : 0;
+  hState = 'idle'; wake(false); exLock(false);
+  $('hTime').classList.remove('run'); $('hBtn').textContent = 'Start'; $('hBtn').className = 'pri wide';
+  if (save && sec >= 1){
+    const prev = best(curEx, $('hVar').value);
+    await addEntry({type:curEx, ts:Date.now(), sec:+sec.toFixed(1), variant:$('hVar').value});
+    $('hTime').textContent = fmtSec(sec);
+    const isPb = sec > prev;
+    $('hSub').innerHTML = isPb ? '<span class="pb">Neue Bestzeit!</span>' : 'Gespeichert';
+    beep(isPb?1500:500, 300); vib(isPb?[100,50,100,50,300]:300);
+    await refresh();
+  } else { $('hTime').textContent = '0,0'; $('hSub').textContent = 'Abgebrochen'; }
+}
+$('hBtn').onclick = () => {
+  if (hState === 'idle'){
+    wake(true); beep(1,1); exLock(true); // Audio per Tipp freischalten
+    voice.start(onVoice);
+    let n = Math.max(0, +$('hCd').value || 0);
+    if (n === 0) return hGo();
+    hState = 'cd'; $('hBtn').textContent = 'Abbrechen'; $('hBtn').className = 'wide';
+    $('hTime').textContent = n; $('hSub').textContent = EX[curEx].cue; beep(700,120);
+    hCdTimer = setInterval(() => { n--; if (n <= 0){ clearInterval(hCdTimer); hGo(); } else { $('hTime').textContent = n; beep(700,120); vib(60); } }, 1000);
+  } else if (hState === 'cd'){ hStop(false); }
+  else { hStop(true); }
+};
+// Sprachbefehl: Zeitpunkt = Beginn des gesprochenen Worts (max. 2,5 s zurück), sonst jetzt
+function onVoice(kind, speechAt){
+  if (hState === 'cd'){ return hStop(false); }
+  if (hState !== 'run') return;
+  const now = performance.now();
+  const at = (speechAt && speechAt > hStart && now - speechAt < 2500) ? speechAt : now;
+  hStop(true, at);
+}
+
+/* ---------- KLIMMZÜGE ---------- */
+let reps = 0, restEnd = 0, restTimer = 0;
+const setReps = n => { reps = Math.max(0, n); $('pReps').textContent = reps; };
+$('pPlus').onclick = () => { setReps(reps+1); vib(30); };
+$('pMinus').onclick = () => { setReps(reps-1); vib(15); };
+$('pSave').onclick = async () => {
+  if (reps < 1) return toast('Erst Wiederholungen zählen');
+  const v = $('pVar').value, kg = parseFloat(($('pKg').value||'').replace(',','.')) || 0;
+  const prev = best('pull');
+  await addEntry({type:'pull', ts:Date.now(), reps, variant:v, kg});
+  toast(reps > prev ? 'Neuer Rekord: '+reps+'!' : 'Satz gespeichert');
+  setReps(0); await refresh(); startRest();
+};
+function startRest(){
+  const s = +$('pRest').value || 0; clearInterval(restTimer);
+  if (s <= 0){ $('pSub').textContent = 'Wiederholungen'; return; }
+  beep(1,1); wake(true);
+  restEnd = Date.now() + s*1000;
+  const upd = () => {
+    const left = Math.ceil((restEnd - Date.now())/1000);
+    if (left <= 0){ clearInterval(restTimer); $('pSub').textContent = 'Pause vorbei – nächster Satz!'; beep(1200,500); vib([300,100,300]); wake(false); return; }
+    if (left <= 3) beep(700,100);
+    $('pSub').textContent = 'Pause: ' + Math.floor(left/60) + ':' + String(left%60).padStart(2,'0') + '  (tippe Zahl zum Abbrechen)';
+  };
+  upd(); restTimer = setInterval(upd, 1000);
+}
+$('pReps').onclick = () => { clearInterval(restTimer); wake(false); $('pSub').textContent = 'Wiederholungen'; };
+
+/* ---------- Auswertung ---------- */
+let entries = null;
+function best(type, variant){
+  return entries.filter(e => e.type === type && (!variant || e.variant === variant))
+                .reduce((m,e) => Math.max(m, type === 'pull' ? e.reps : e.sec), 0);
+}
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+async function refresh(){
+  entries = await allEntries();
+  // Hang-Statistik
+  const hv = $('hVar').value, hangs = entries.filter(e => e.type===curEx);
+  const variants = [...new Set(hangs.map(e=>e.variant))];
+  let h = variants.length ? variants.map(v => `<div class="stat"><span>${esc(v)}</span><b>${fmtSec(best(curEx,v))} s</b></div>`).join('') : '<p class="small">Noch keine Einträge für '+EX[curEx].name+'.</p>';
+  const last = hangs.filter(e=>e.variant===hv).slice(-5).reverse();
+  if (last.length) h += `<div class="day">Letzte (${esc(hv)})</div>` + last.map(e => `<div class="stat"><span>${dayLabel(dayKey(e.ts))} ${timeLabel(e.ts)}</span><b>${fmtSec(e.sec)} s</b></div>`).join('');
+  $('hStats').innerHTML = h;
+
+  // Klimmzüge heute
+  const tk = todayKey(), today = entries.filter(e => e.type==='pull' && dayKey(e.ts)===tk);
+  $('pToday').innerHTML = today.length ? today.map((e,i) => `<li><span>Satz ${i+1}: <b>${e.reps}</b> · ${esc(e.variant)}${e.kg?' · '+e.kg+' kg':''}</span><button class="x" data-del="${e.id}">✕</button></li>`).join('') : '<li class="small">Noch keine Sätze heute.</li>';
+  $('pTotal').textContent = today.reduce((s,e)=>s+e.reps,0);
+  const pb = best('pull'); $('pBest').textContent = pb ? pb + ' Wdh.' : '–';
+
+  processPlan();
+  if (planOn(curEx) && hState === 'idle') $('hTarget').value = plan.ex[curEx].target;
+  $('hPlan').innerHTML = todayLine(curEx);
+  $('pPlan').innerHTML = todayLine('pull');
+  renderPlan();
+  renderHistory();
+}
+
+function renderHistory(){
+  // Tagesaggregate
+  const days = {};
+  for (const e of entries){
+    const k = dayKey(e.ts); days[k] = days[k] || {hang:0, squat:0, horse:0, bear:0, pull:0, items:[]};
+    if (e.type==='pull') days[k].pull += e.reps; else if (e.type in EX) days[k][e.type] = Math.max(days[k][e.type], e.sec);
+    days[k].items.push(e);
+  }
+  const keys = Object.keys(days).sort();
+  HOLD.forEach(t => chart($('c-'+t), keys.filter(k=>days[k][t]).slice(-30).map(k=>[k,days[k][t]]), EX[t].color));
+  chart($('cPull'), keys.filter(k=>days[k].pull).slice(-30).map(k=>[k,days[k].pull]), '#22c55e');
+
+  // Woche (Mo–So)
+  const now = new Date(); const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay()+6)%7)).getTime();
+  const wk = entries.filter(e => e.ts >= mon);
+  const wp = wk.filter(e=>e.type==='pull');
+  $('week').innerHTML = `
+    <div class="stat"><span>Trainingstage</span><b>${new Set(wk.map(e=>dayKey(e.ts))).size}</b></div>` +
+    HOLD.map(t => { const w = wk.filter(e=>e.type===t); return w.length ? `
+    <div class="stat"><span>${EX[t].name}: gesamt / längste</span><b>${fmtSec(w.reduce((s,e)=>s+e.sec,0))} s / ${fmtSec(Math.max(...w.map(e=>e.sec)))} s</b></div>` : ''; }).join('') + `
+    <div class="stat"><span>Klimmzüge gesamt</span><b>${wp.reduce((s,e)=>s+e.reps,0)}</b></div>
+    <div class="stat"><span>Sätze</span><b>${wp.length}</b></div>`;
+
+  // Log (neueste zuerst, 60 Tage)
+  $('log').innerHTML = keys.slice(-60).reverse().map(k => `<div class="day">${dayLabel(k)}</div><ul>` +
+    days[k].items.slice().reverse().map(e => `<li><span>${timeLabel(e.ts)} · ${e.type==='pull' ? e.reps+' Klimmz.' : (EX[e.type]?EX[e.type].short:e.type)+' '+fmtSec(e.sec)+' s'} · <span class="small">${esc(e.variant)}${e.kg?' · '+e.kg+' kg':''}</span></span><button class="x" data-del="${e.id}">✕</button></li>`).join('') + '</ul>'
+  ).join('') || '<p class="small">Noch keine Einträge.</p>';
+}
+
+function chart(cv, pts, color){
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 300, h = 160;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const c = cv.getContext('2d'); c.scale(dpr,dpr); c.clearRect(0,0,w,h);
+  c.font = '12px system-ui'; c.fillStyle = '#94a3b8';
+  if (!pts.length){ c.fillText('Noch keine Daten', 8, h/2); return; }
+  const max = Math.max(...pts.map(p=>p[1])) * 1.15, L = 34, B = 20, T = 8, R = 8;
+  const x = i => L + (pts.length===1 ? (w-L-R)/2 : i*(w-L-R)/(pts.length-1));
+  const y = v => T + (h-T-B) * (1 - v/max);
+  c.strokeStyle = '#334155'; c.lineWidth = 1;
+  for (let g=0; g<=2; g++){ const v = max*g/2; const yy = y(v); c.beginPath(); c.moveTo(L,yy); c.lineTo(w-R,yy); c.stroke(); c.fillText(max < 10 ? v.toFixed(1).replace('.',',') : Math.round(v), 2, yy+4); }
+  c.strokeStyle = color; c.lineWidth = 2.5; c.beginPath();
+  pts.forEach((p,i) => i ? c.lineTo(x(i),y(p[1])) : c.moveTo(x(i),y(p[1]))); c.stroke();
+  c.fillStyle = color; pts.forEach((p,i) => { c.beginPath(); c.arc(x(i),y(p[1]),3.5,0,7); c.fill(); });
+  c.fillStyle = '#94a3b8';
+  const f = k => k.slice(8)+'.'+k.slice(5,7)+'.';
+  c.fillText(f(pts[0][0]), L, h-4);
+  if (pts.length>1){ const t = f(pts.at(-1)[0]); c.fillText(t, w-R-c.measureText(t).width, h-4); }
+}
+
+/* ---------- TRAININGSPLAN (adaptiv) ---------- */
+const PLAN_EX = [...HOLD, 'pull'];
+const exName = e => e === 'pull' ? 'Klimmzüge' : EX[e].name;
+const exVars = e => e === 'pull' ? [...$('pVar').options].map(o => o.value) : EX[e].vars;
+const unit = e => e === 'pull' ? 'Wdh.' : 's';
+const WD = [[1,'Mo'],[2,'Di'],[3,'Mi'],[4,'Do'],[5,'Fr'],[6,'Sa'],[0,'So']];
+const NEED = {vorsichtig:3, normal:2, ehrgeizig:1};
+const PCT = {vorsichtig:.05, normal:.10, ehrgeizig:.15};
+const DEF = {hang:[3,20], squat:[2,60], horse:[2,30], bear:[2,30], pull:[3,3]};
+
+const keyToDate = k => { const [y,m,d] = k.split('-'); return new Date(y, m-1, d); };
+const addDays = (k, n) => { const d = keyToDate(k); d.setDate(d.getDate()+n); return dayKey(d.getTime()); };
+const diffDays = (a, b) => Math.round((keyToDate(b) - keyToDate(a)) / 864e5);
+
+let plan = null;
+function loadPlan(){ try{ plan = JSON.parse(localStorage.getItem('plan')); }catch(_){ plan = null; } }
+function savePlan(){ localStorage.setItem('plan', JSON.stringify(plan)); }
+const planOn = e => plan && plan.active && plan.ex[e] && plan.ex[e].on;
+const isPlanDay = k => plan && plan.days.includes(keyToDate(k).getDay());
+
+function vals(e, k){ return entries.filter(x => x.type === e && dayKey(x.ts) === k).map(x => e === 'pull' ? x.reps : x.sec); }
+function roundT(e, t){ return e === 'pull' ? Math.max(1, Math.round(t)) : (t >= 20 ? Math.max(5, Math.round(t/5)*5) : Math.max(5, Math.round(t))); }
+
+// Bewertung einer Einheit: strong | ok | partial | fail
+function rate(e, v, p){
+  const top = v.slice().sort((a,b) => b-a).slice(0, p.sets);
+  const hits = v.filter(x => x >= p.target).length;
+  if (hits >= p.sets){
+    const strong = e === 'pull' ? top.every(x => x >= p.target + 2) : top.every(x => x >= p.target * 1.15);
+    return strong ? 'strong' : 'ok';
+  }
+  const vol = top.reduce((s,x) => s + Math.min(x, p.target), 0) / (p.sets * p.target);
+  return vol >= .8 ? 'partial' : 'fail';
+}
+
+// Regelmäßigkeit: Trainingstage / Plantage in den 14 Tagen vor (exkl.) Stichtag
+function adherence(atKey){
+  let planned = 0, done = 0;
+  const trained = new Set(entries.map(x => dayKey(x.ts)));
+  for (let i = 1; i <= 14; i++){
+    const k = addDays(atKey, -i);
+    if (k < plan.since) break;
+    if (isPlanDay(k)) planned++;
+    if (trained.has(k)) done++;
+  }
+  return planned < 2 ? null : Math.min(1, done / planned);
+}
+
+function setTarget(e, newT, why, day, newSets){
+  const p = plan.ex[e], from = p.sets + '×' + p.target;
+  if (newSets) p.sets = newSets;
+  p.target = roundT(e, newT); p.streak = 0; p.fail = 0;
+  const to = p.sets + '×' + p.target;
+  if (from !== to){ plan.log.unshift({day, e, from, to, why}); plan.log = plan.log.slice(0, 40); }
+}
+function increase(e, day, why){
+  const p = plan.ex[e];
+  if (e === 'pull'){
+    if (p.target + 1 > 12 && p.sets < 5) setTarget(e, 8, why + ' (+1 Satz)', day, p.sets + 1);
+    else setTarget(e, p.target + 1, why, day);
+  } else setTarget(e, p.target + Math.max(5, p.target * PCT[plan.tempo]), why, day);
+}
+function gapCut(e, lastKey, nowKey){
+  const p = plan.ex[e], gap = diffDays(lastKey, nowKey);
+  if (gap < 7 || p.gapFor === lastKey) return;
+  const f = gap >= 28 ? .7 : gap >= 14 ? .8 : .9;
+  p.gapFor = lastKey;
+  setTarget(e, e === 'pull' ? Math.min(p.target - 1, p.target * f) : p.target * f, gap + ' Tage Pause – Wiedereinstieg', nowKey);
+}
+
+function processPlan(){
+  if (!plan || !plan.active) return;
+  const today = todayKey();
+  for (let k = addDays(plan.lastEval, 1); k < today; k = addDays(k, 1)){
+    const adh = adherence(k);
+    for (const e of PLAN_EX){
+      const p = plan.ex[e]; if (!p.on) continue;
+      const v = vals(e, k); if (!v.length) continue;
+      const prev = entries.filter(x => x.type === e && dayKey(x.ts) < k).map(x => dayKey(x.ts)).pop();
+      if (prev) gapCut(e, prev, k);
+      const r = rate(e, v, p);
+      if (r === 'strong' || r === 'ok'){
+        p.fail = 0;
+        if (adh !== null && adh < .5){ p.held = true; continue; }   // nachlassendes Training: halten
+        p.held = false;
+        p.streak += r === 'strong' ? 2 : 1;
+        const need = Math.max(1, NEED[plan.tempo] - (adh !== null && adh >= .8 ? 1 : 0));
+        if (p.streak >= need) increase(e, k, r === 'strong' ? 'Ziel klar übertroffen' : (adh >= .8 ? 'Regelmäßig & geschafft' : 'Geschafft'));
+      } else if (r === 'fail'){
+        p.streak = 0; p.fail++;
+        if (p.fail >= 2) setTarget(e, e === 'pull' ? p.target - 1 : p.target * .9, '2× deutlich verfehlt', k);
+      }
+    }
+  }
+  plan.lastEval = addDays(today, -1);
+  // Pause bis heute: Ziel schon vor dem Training senken
+  for (const e of PLAN_EX){
+    if (!plan.ex[e].on || vals(e, today).length) continue;
+    const last = entries.filter(x => x.type === e).map(x => dayKey(x.ts)).pop();
+    if (last && last >= plan.since) gapCut(e, last, today);
+  }
+  savePlan();
+}
+
+function nextPlanDay(){
+  for (let i = 1; i <= 7; i++){ const k = addDays(todayKey(), i); if (isPlanDay(k)) return dayLabel(k); }
+  return '–';
+}
+function todayLine(e){
+  if (!planOn(e)) return '';
+  const p = plan.ex[e], v = vals(e, todayKey()), hits = v.filter(x => x >= p.target).length;
+  const dots = Array.from({length: p.sets}, (_, i) => i < hits ? '●' : '○').join(' ');
+  return `Plan: ${p.sets} × ${p.target} ${unit(e)} &nbsp; ${dots}${hits >= p.sets ? ' ✓' : ''}`;
+}
+
+function renderPlan(){
+  // Formular
+  const P = plan || {days:[1,3,5], tempo:'normal', ex:{}};
+  $('planDays').innerHTML = WD.map(([d,l]) => `<label class="dchip"><input type="checkbox" value="${d}" ${P.days.includes(d)?'checked':''}><span>${l}</span></label>`).join('');
+  $('planTempo').value = P.tempo;
+  $('planEx').innerHTML = PLAN_EX.map(e => {
+    const p = P.ex[e] || {on:true, sets:DEF[e][0], target:DEF[e][1], variant:exVars(e)[0]};
+    return `<div class="pex" data-e="${e}">
+      <div class="chk"><input type="checkbox" class="on" id="pe-${e}" ${p.on?'checked':''}><label for="pe-${e}" style="margin:0;color:var(--txt)"><b>${exName(e)}</b></label></div>
+      <select class="var">${exVars(e).map(v => `<option ${v===p.variant?'selected':''}>${esc(v)}</option>`).join('')}</select>
+      <div class="row"><div><label>Sätze</label><input class="sets" type="number" inputmode="numeric" min="1" max="10" value="${p.sets}"></div>
+      <div><label>Ziel (${unit(e)})</label><input class="tgt" type="number" inputmode="numeric" min="1" value="${p.target}"></div></div></div>`;
+  }).join('');
+  $('planFormTitle').textContent = plan && plan.active ? 'Plan anpassen' : 'Plan einrichten';
+  $('planSave').textContent = plan && plan.active ? 'Änderungen speichern' : 'Plan starten';
+  $('planOff').style.display = plan && plan.active ? 'block' : 'none';
+
+  if (!plan || !plan.active){ $('planMain').innerHTML = '<div class="card"><h2>Trainingsplan</h2><p class="small">Noch kein Plan aktiv. Unten Trainingstage, Übungen und Startziele wählen.</p></div>'; return; }
+
+  // Heute
+  const tk = todayKey(), on = PLAN_EX.filter(planOn);
+  let h = `<div class="card"><h2>Heute · ${dayLabel(tk)}</h2>`;
+  h += isPlanDay(tk) ? '' : `<p class="small">Ruhetag laut Plan – nächstes Training: <b>${nextPlanDay()}</b>. Freiwilliges Training zählt trotzdem.</p>`;
+  h += on.map(e => { const p = plan.ex[e];
+    return `<div class="stat"><span><b>${exName(e)}</b><br><span class="small">${esc(p.variant)}</span><br>${todayLine(e).replace('Plan: ','')}${p.held?'<br><span class="small">Steigerung pausiert</span>':''}</span><button data-go="${e}">Los</button></div>`; }).join('');
+  h += '</div>';
+
+  // Status
+  const adh = adherence(addDays(tk, 1));
+  const last = entries.length ? dayKey(entries.at(-1).ts) : null, since = last ? diffDays(last, tk) : null;
+  let msg, col;
+  if (adh === null){ msg = 'Plan läuft noch keine zwei Wochen – Regelmäßigkeit wird gerade ermittelt.'; col = 'var(--mut)'; }
+  else if (adh >= .8){ msg = 'Sehr regelmäßig 💪 – Ziele steigen eine Einheit früher.'; col = 'var(--ok)'; }
+  else if (adh >= .5){ msg = 'Ordentlich – normales Steigerungstempo.'; col = 'var(--txt)'; }
+  else { msg = 'Training hat nachgelassen – Steigerungen pausiert. Weniger Trainingstage einplanen?'; col = 'var(--acc)'; }
+  h += `<div class="card"><h2>Status</h2>
+    <div class="stat"><span>Regelmäßigkeit (14 Tage)</span><b>${adh === null ? '–' : Math.round(adh*100)+' %'}</b></div>
+    <div class="stat"><span>Letztes Training</span><b>${since === null ? '–' : since === 0 ? 'heute' : since === 1 ? 'gestern' : 'vor '+since+' Tagen'}</b></div>
+    <p style="color:${col};margin:10px 0 0">${msg}</p>
+    ${since !== null && since >= 5 ? '<p class="small">Ab 7 Tagen Pause senkt der Plan die Ziele für einen sanften Wiedereinstieg.</p>' : ''}</div>`;
+
+  // Anpassungen
+  h += `<div class="card"><h2>Letzte Anpassungen</h2>` + (plan.log.length ? plan.log.slice(0, 10).map(l =>
+    `<div class="stat"><span>${exName(l.e)}<br><span class="small">${dayLabel(l.day)} · ${esc(l.why)}</span></span><b>${l.from} → ${l.to}</b></div>`).join('')
+    : '<p class="small">Noch keine – die erste Anpassung kommt nach den ersten Einheiten.</p>') + '</div>';
+  $('planMain').innerHTML = h;
+}
+
+$('planSave').onclick = () => {
+  const days = [...$('planDays').querySelectorAll('input:checked')].map(i => +i.value);
+  if (!days.length) return toast('Mindestens einen Trainingstag wählen');
+  const fresh = !plan || !plan.active, tk = todayKey();
+  if (fresh) plan = {active:true, since:tk, lastEval:addDays(tk, -1), ex:{}, log:[]};
+  plan.days = days; plan.tempo = $('planTempo').value;
+  $('planEx').querySelectorAll('.pex').forEach(row => {
+    const e = row.dataset.e, old = plan.ex[e] || {streak:0, fail:0, gapFor:null};
+    const sets = Math.max(1, Math.min(10, +row.querySelector('.sets').value || 1));
+    const tgt = roundT(e, +row.querySelector('.tgt').value || 1);
+    const p = plan.ex[e] = {...old, on: row.querySelector('.on').checked, variant: row.querySelector('.var').value};
+    if (!fresh && (old.sets !== sets || old.target !== tgt)) plan.log.unshift({day:tk, e, from:old.sets+'×'+old.target, to:sets+'×'+tgt, why:'Manuell geändert'});
+    if (fresh || old.sets !== sets || old.target !== tgt){ p.sets = sets; p.target = tgt; p.streak = 0; p.fail = 0; }
+  });
+  savePlan(); toast(fresh ? 'Plan gestartet' : 'Plan gespeichert'); refresh();
+};
+$('planOff').onclick = () => { if (confirm('Plan ausschalten? Deine Trainingsdaten bleiben erhalten.')){ plan.active = false; savePlan(); refresh(); } };
+
+// "Los": zur Übung springen, Variante und Ziel übernehmen
+document.addEventListener('click', ev => {
+  const e = ev.target.dataset && ev.target.dataset.go; if (!e) return;
+  const p = plan.ex[e];
+  if (e === 'pull'){ $('pVar').value = p.variant; localStorage.setItem('pVar', p.variant); document.querySelector('nav [data-v="pull"]').click(); }
+  else { localStorage.setItem('hVar_'+e, p.variant); document.querySelector('nav [data-v="hang"]').click(); if (hState === 'idle') selectEx(e); }
+});
+
+/* ---------- Löschen (mit Rückfrage) ---------- */
+document.addEventListener('click', async ev => {
+  const id = ev.target.dataset && ev.target.dataset.del;
+  if (!id) return;
+  if (confirm('Eintrag löschen?')){ await delEntry(+id); await refresh(); }
+});
+
+/* ---------- Export / Import ---------- */
+function download(name, text, type){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+}
+$('exJson').onclick = () => download('hangpull-sicherung-'+todayKey()+'.json', JSON.stringify({app:'hangpull', version:5, entries, plan}, null, 1), 'application/json');
+$('exCsv').onclick = () => {
+  const rows = [['datum','uhrzeit','typ','sekunden','wiederholungen','variante','kg']].concat(
+    entries.map(e => [dayKey(e.ts), timeLabel(e.ts), e.type, e.sec ?? '', e.reps ?? '', e.variant, e.kg ?? '']));
+  download('hangpull-'+todayKey()+'.csv', rows.map(r => r.map(v => '"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n'), 'text/csv');
+};
+$('imFile').onchange = async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  try{
+    const data = JSON.parse(await f.text());
+    if (!Array.isArray(data.entries)) throw 0;
+    const replace = confirm(data.entries.length + ' Einträge gefunden.\nOK = vorhandene Daten ERSETZEN\nAbbrechen = zu vorhandenen HINZUFÜGEN');
+    if (replace) await clearAll();
+    if (data.plan && confirm('Sicherung enthält einen Trainingsplan. Übernehmen?')){ plan = data.plan; savePlan(); }
+    for (const e of data.entries){
+      if (![...HOLD,'pull'].includes(e.type) || typeof e.ts !== 'number') continue;
+      const { id, ...rest } = e; await addEntry(rest);
+    }
+    toast('Import fertig'); await refresh();
+  }catch(_){ alert('Datei konnte nicht gelesen werden.'); }
+  ev.target.value = '';
+};
+
+/* ---------- Navigation ---------- */
+const TITLES = {hang:'Halten', pull:'Klimmzüge', plan:'Trainingsplan', hist:'Verlauf', set:'Einstellungen'};
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x===b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-'+b.dataset.v));
+  $('title').textContent = b.dataset.v === 'hang' ? EX[curEx].name : TITLES[b.dataset.v];
+  if (b.dataset.v === 'hist') renderHistory();
+});
+
+/* ---------- Start ---------- */
+(async () => {
+  loadSettings();
+  loadPlan();
+  selectEx(curEx);
+  await openDB();
+  await refresh();
+  if (navigator.storage && navigator.storage.persist){
+    const ok = await navigator.storage.persist();
+    $('persist').textContent = ok ? 'Speicher ist als dauerhaft markiert (wird vom Browser nicht automatisch geräumt).' : 'Hinweis: Speicher nicht als dauerhaft markiert – App installieren und regelmäßig exportieren.';
+  }
+  if (!SR){ $('sVoice').checked = false; $('sVoice').disabled = true; $('voiceInfo').textContent = 'Dieser Browser unterstützt keine Spracherkennung.'; }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+})();
+</script>
+</body>
+</html>
