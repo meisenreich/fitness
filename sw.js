@@ -1,5 +1,5 @@
 // Bei jedem Update die Versionsnummer erhöhen (v1 -> v2 ...), damit das Handy die neuen Dateien lädt.
-const CACHE = 'hangpull-v6';
+const CACHE = 'hangpull-v7';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

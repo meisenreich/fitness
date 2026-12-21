@@ -80,6 +80,7 @@
     <div class="big" id="hTime">0,0</div>
     <div class="sub" id="hSub">Bereit</div>
     <div class="sub plan" id="hPlan"></div>
+    <div class="sub" id="hRest" style="display:none;color:var(--txt);font-weight:600"></div>
     <div class="sub" id="hMic" style="display:none;color:var(--acc)">🎤 Hört zu – sag „Stopp“</div>
     <button class="pri wide" id="hBtn">Start</button>
   </div>
@@ -90,6 +91,9 @@
       <div><label for="hTarget">Ziel (Sek., optional)</label><input id="hTarget" type="number" inputmode="numeric" min="0" placeholder="z. B. 60"></div>
       <div><label for="hCd">Countdown (Sek.)</label><input id="hCd" type="number" inputmode="numeric" min="0" value="3"></div>
     </div>
+    <label for="hRestIn">Pause zwischen Sätzen (Sek.)</label>
+    <input id="hRestIn" type="number" inputmode="numeric" min="0" placeholder="leer = automatisch">
+    <p class="small" style="margin:4px 0 0">Automatisch: 2× Haltezeit, mind. 60 s, max. 180 s. 0 = keine Pause.</p>
   </div>
   <div class="card">
     <h2>Bestwerte & Letzte</h2>
@@ -217,7 +221,7 @@
     <input type="file" id="imFile" accept="application/json,.json">
     <p class="small" id="persist"></p>
   </div>
-  <div class="card small">Version 5 · Halteübungen, Klimmzüge, adaptiver Plan · offline nutzbar · keine Konten, keine Cloud</div>
+  <div class="card small">Version 7 · Pausen bei Halteübungen, Satzanzeige · offline nutzbar · keine Konten, keine Cloud</div>
 </section>
 
 </main>
@@ -256,7 +260,7 @@ function clearAll(){ return new Promise(r => { tx('readwrite').clear().onsuccess
 
 /* ---------- Einstellungen (localStorage, unkritisch) ---------- */
 const SET_KEYS = ['sSound','sVib','sTick','sVoice'];
-const FIELD_KEYS = ['hCd','pVar','pKg','pRest'];
+const FIELD_KEYS = ['hCd','hRestIn','pVar','pKg','pRest'];
 
 /* ---------- Halteübungen ---------- */
 const EX = {
@@ -272,7 +276,7 @@ const EX = {
 const HOLD = Object.keys(EX);
 let curEx = HOLD.includes(localStorage.getItem('hEx')) ? localStorage.getItem('hEx') : 'hang';
 function selectEx(ex){
-  curEx = ex; localStorage.setItem('hEx', ex);
+  curEx = ex; localStorage.setItem('hEx', ex); if (typeof stopHoldRest === 'function') stopHoldRest();
   document.querySelectorAll('#exSeg button').forEach(b => b.classList.toggle('on', b.dataset.ex === ex));
   $('hVar').innerHTML = EX[ex].vars.map(v => `<option>${v}</option>`).join('');
   const v = localStorage.getItem('hVar_'+ex); if (v && EX[ex].vars.includes(v)) $('hVar').value = v;
@@ -399,10 +403,36 @@ async function hStop(save, stopAt){
     $('hSub').innerHTML = isPb ? '<span class="pb">Neue Bestzeit!</span>' : 'Gespeichert';
     beep(isPb?1500:500, 300); vib(isPb?[100,50,100,50,300]:300);
     await refresh();
+    holdRest(sec);
   } else { $('hTime').textContent = '0,0'; $('hSub').textContent = 'Abgebrochen'; }
 }
+let hRestTimer = 0;
+function stopHoldRest(){ clearInterval(hRestTimer); $('hRest').style.display = 'none'; }
+function holdRest(sec){
+  stopHoldRest();
+  if (planOn(curEx) && vals(curEx, todayKey()).length >= plan.ex[curEx].sets){
+    $('hRest').style.display = 'block'; $('hRest').textContent = 'Alle Sätze für heute gemacht 👍'; return;
+  }
+  const manual = $('hRestIn').value.trim();
+  const s = manual !== '' ? Math.max(0, +manual || 0) : Math.min(180, Math.max(60, Math.round(sec * 2 / 15) * 15));
+  if (s <= 0) return;
+  wake(true);
+  const end = Date.now() + s * 1000;
+  const upd = () => {
+    const left = Math.ceil((end - Date.now()) / 1000);
+    if (left <= 0){
+      clearInterval(hRestTimer); wake(false);
+      $('hRest').textContent = 'Pause vorbei – nächster Satz!'; beep(1200,500); vib([300,100,300]); return;
+    }
+    if (left <= 3) beep(700,100);
+    $('hRest').textContent = 'Pause: ' + Math.floor(left/60) + ':' + String(left%60).padStart(2,'0') + '  (tippen zum Überspringen)';
+  };
+  $('hRest').style.display = 'block'; upd(); hRestTimer = setInterval(upd, 1000);
+}
+$('hRest').onclick = () => { stopHoldRest(); wake(false); };
 $('hBtn').onclick = () => {
   if (hState === 'idle'){
+    stopHoldRest();
     wake(true); beep(1,1); exLock(true); // Audio per Tipp freischalten
     voice.start(onVoice);
     let n = Math.max(0, +$('hCd').value || 0);
@@ -642,8 +672,12 @@ function nextPlanDay(){
 function todayLine(e){
   if (!planOn(e)) return '';
   const p = plan.ex[e], v = vals(e, todayKey()), hits = v.filter(x => x >= p.target).length;
-  const dots = Array.from({length: p.sets}, (_, i) => i < hits ? '●' : '○').join(' ');
-  return `Plan: ${p.sets} × ${p.target} ${unit(e)} &nbsp; ${dots}${hits >= p.sets ? ' ✓' : ''}`;
+  // ● Ziel erreicht · ◐ Satz gemacht, Ziel verfehlt · ○ offen
+  const dots = Array.from({length: Math.max(p.sets, v.length)}, (_, i) =>
+    i >= v.length ? '<span style="color:var(--mut)">○</span>'
+    : v[i] >= p.target ? '<span style="color:var(--ok)">●</span>' : '<span style="color:var(--acc)">◐</span>').join(' ');
+  const st = hits >= p.sets ? ' ✓ Ziel erreicht' : v.length >= p.sets ? ' · alle Sätze gemacht' : ` · Satz ${v.length}/${p.sets}`;
+  return `Plan: ${p.sets} × ${p.target} ${unit(e)} &nbsp; ${dots}<span class="small">${st}</span>`;
 }
 
 function renderPlan(){
@@ -669,6 +703,7 @@ function renderPlan(){
   const tk = todayKey(), on = PLAN_EX.filter(planOn);
   let h = `<div class="card"><h2>Heute · ${dayLabel(tk)}</h2>`;
   h += isPlanDay(tk) ? '' : `<p class="small">Ruhetag laut Plan – nächstes Training: <b>${nextPlanDay()}</b>. Freiwilliges Training zählt trotzdem.</p>`;
+  h += '<p class="small" style="margin:0 0 6px">● Ziel erreicht · ◐ Satz gemacht · ○ offen</p>';
   h += on.map(e => { const p = plan.ex[e];
     return `<div class="stat"><span><b>${exName(e)}</b><br><span class="small">${esc(p.variant)}</span><br>${todayLine(e).replace('Plan: ','')}${p.held?'<br><span class="small">Steigerung pausiert</span>':''}</span><button data-go="${e}">Los</button></div>`; }).join('');
   h += '</div>';
