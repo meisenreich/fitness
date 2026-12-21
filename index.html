@@ -214,6 +214,15 @@
     <p class="small" id="voiceInfo"></p>
   </div>
   <div class="card">
+    <h2>Trainingserinnerungen</h2>
+    <div class="chk"><input type="checkbox" id="remOn"><label for="remOn" style="margin:0">Benachrichtigungen aktivieren</label></div>
+    <label for="remDays">Erinnern nach Tagen ohne Training</label>
+    <input id="remDays" type="number" inputmode="numeric" min="1" max="14" value="3">
+    <p class="small">Erinnert an Plantagen, an denen noch nicht trainiert wurde, und wenn du länger nicht trainiert hast. Keine Nachrichten zwischen 21 und 8 Uhr. Chrome entscheidet selbst, wann die App im Hintergrund aufwacht (höchstens etwa zweimal am Tag) – die Uhrzeit ist daher nicht planbar. Funktioniert nur in der installierten App.</p>
+    <button id="remTest" class="wide">Jetzt prüfen &amp; testen</button>
+    <p class="small" id="remInfo"></p>
+  </div>
+  <div class="card">
     <h2>Daten sichern</h2>
     <p class="small">Alle Daten liegen nur auf diesem Handy. Exportiere regelmäßig eine Sicherung (z. B. nach Google Drive).</p>
     <div class="row"><button id="exJson">Export JSON</button><button id="exCsv">Export CSV</button></div>
@@ -221,7 +230,7 @@
     <input type="file" id="imFile" accept="application/json,.json">
     <p class="small" id="persist"></p>
   </div>
-  <div class="card small">Version 7 · Pausen bei Halteübungen, Satzanzeige · offline nutzbar · keine Konten, keine Cloud</div>
+  <div class="card small">Version 8 · Trainingserinnerungen · offline nutzbar · keine Konten, keine Cloud</div>
 </section>
 
 </main>
@@ -510,6 +519,7 @@ async function refresh(){
   $('pPlan').innerHTML = todayLine('pull');
   renderPlan();
   renderHistory();
+  syncReminderMeta();
 }
 
 function renderHistory(){
@@ -755,6 +765,60 @@ document.addEventListener('click', ev => {
   else { localStorage.setItem('hVar_'+e, p.variant); document.querySelector('nav [data-v="hang"]').click(); if (hState === 'idle') selectEx(e); }
 });
 
+
+/* ---------- Trainingserinnerungen (Periodic Background Sync) ---------- */
+// Der Service Worker liest diese Daten aus dem Cache "hangpull-meta" (localStorage ist dort nicht verfügbar).
+async function syncReminderMeta(){
+  try{
+    const meta = {
+      enabled: $('remOn').checked,
+      inactiveDays: Math.max(1, +$('remDays').value || 3),
+      days: plan && plan.active ? plan.days : null,
+      planEx: plan && plan.active ? PLAN_EX.filter(planOn).map(e => ({type:e, name:exName(e), sets:plan.ex[e].sets, target:plan.ex[e].target, unit:unit(e)})) : []
+    };
+    const c = await caches.open('hangpull-meta');
+    const old = await c.match('./__reminder'); const prev = old ? await old.json() : {};
+    meta.lastNotified = prev.lastNotified || null;
+    await c.put('./__reminder', new Response(JSON.stringify(meta), {headers:{'Content-Type':'application/json'}}));
+  }catch(_){}
+}
+async function remStatus(){
+  const parts = [];
+  parts.push('Benachrichtigungen: ' + (!('Notification' in window) ? 'nicht unterstützt' : Notification.permission === 'granted' ? 'erlaubt' : Notification.permission === 'denied' ? 'blockiert (in den Android-/Chrome-Einstellungen freigeben)' : 'noch nicht erlaubt'));
+  try{
+    const reg = await navigator.serviceWorker.ready;
+    if (!('periodicSync' in reg)) parts.push('Hintergrund-Aufwachen: nicht unterstützt');
+    else {
+      const st = await navigator.permissions.query({name:'periodic-background-sync'});
+      const tags = await reg.periodicSync.getTags();
+      parts.push('Hintergrund-Aufwachen: ' + (st.state !== 'granted' ? 'nicht erlaubt – App über „App installieren“ installieren und vom Startbildschirm öffnen' : tags.includes('training-reminder') ? 'aktiv' : 'aus'));
+    }
+  }catch(_){ parts.push('Hintergrund-Aufwachen: unbekannt'); }
+  $('remInfo').textContent = parts.join(' · ');
+}
+async function setReminder(on){
+  localStorage.setItem('remOn', on ? '1' : '0');
+  await syncReminderMeta();
+  try{
+    const reg = await navigator.serviceWorker.ready;
+    if (on){
+      if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+      if ('periodicSync' in reg) await reg.periodicSync.register('training-reminder', {minInterval: 12 * 60 * 60 * 1000});
+    } else if ('periodicSync' in reg) await reg.periodicSync.unregister('training-reminder');
+  }catch(_){}
+  remStatus();
+}
+$('remOn').onchange = () => setReminder($('remOn').checked);
+$('remDays').onchange = () => { localStorage.setItem('remDays', $('remDays').value); syncReminderMeta(); };
+$('remTest').onclick = async () => {
+  if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+  await syncReminderMeta();
+  const reg = await navigator.serviceWorker.ready;
+  const ch = new MessageChannel();
+  ch.port1.onmessage = ev => { toast(ev.data); remStatus(); };
+  reg.active.postMessage({type:'check-reminder', test:true}, [ch.port2]);
+};
+
 /* ---------- Löschen (mit Rückfrage) ---------- */
 document.addEventListener('click', async ev => {
   const id = ev.target.dataset && ev.target.dataset.del;
@@ -813,6 +877,9 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   }
   if (!SR){ $('sVoice').checked = false; $('sVoice').disabled = true; $('voiceInfo').textContent = 'Dieser Browser unterstützt keine Spracherkennung.'; }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  $('remOn').checked = localStorage.getItem('remOn') === '1';
+  $('remDays').value = localStorage.getItem('remDays') || 3;
+  if ('serviceWorker' in navigator){ syncReminderMeta(); remStatus(); }
 })();
 </script>
 </body>
