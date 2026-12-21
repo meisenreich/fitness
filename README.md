@@ -12,7 +12,7 @@ Offline-Web-App für Android (getestet ausgelegt auf Pixel 7a / Chrome). Keine A
 ## Installation
 1. `icon-192.png` und `icon-512.png` über **Add file → Upload files** in dieses Repository hochladen (falls noch nicht vorhanden).
 2. **Settings → Pages** → *Deploy from a branch* → `main` / `/ (root)` → **Save**.
-3. Nach 1–2 Minuten in Chrome auf dem Handy öffnen: https://meisenreich.github.io/Fitness/
+3. Nach 1–2 Minuten in Chrome auf dem Handy öffnen: https://meisenreich.github.io/fitness/
 4. Menü ⋮ → **App installieren**, dann einmal vom Startbildschirm starten – ab dann offline.
 
 ## Updates
