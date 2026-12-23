@@ -1,32 +1,77 @@
-# Hang & Pull – Dead Hang, Deep Squat, Reiterstand, Bear Plank & Klimmzüge (PWA)
+# Hang & Pull – Trainings-Tracker (PWA)
 
-Offline-Web-App für Android (getestet ausgelegt auf Pixel 7a / Chrome). Keine APK, kein Konto, keine Cloud.
+Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, Deep Squat, Shaolin-Reiterstand, Bear Plank und Klimmzüge. Keine APK, kein Konto, keine Cloud – alle Daten bleiben auf dem Handy.
+
+**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v9**
 
 ## Funktionen
-- **Halten (Dead Hang, Deep Squat, Shaolin-Reiterstand, Bear Plank):** Übung oben wählen. Countdown, Stoppuhr (Zehntelsekunden), optionales Ziel mit Ton + Vibration, Piep alle 10 s, Bestzeit je Übung und Variante, Stopp per Sprachbefehl („Stopp“). Bildschirm bleibt während des Timers an.
-- **Klimmzüge:** großer +/− Zähler, Varianten (Ober-/Untergriff, neutral, negativ, Band, Zusatzgewicht + kg), Satz speichern, automatische Pausen-Uhr mit Signal.
-- **Trainingsplan (adaptiv):** Trainingstage, Tempo (vorsichtig/normal/ehrgeizig), je Übung an/aus, Variante, Sätze, Startziel. Ziele steigen nach geschafften Einheiten (schneller bei regelmäßigem Training), Steigerung pausiert bei nachlassendem Training, Ziele sinken nach Pausen (ab 7/14/28 Tagen −10/20/30 %) und nach 2× deutlichem Verfehlen (−10 %). „Los“ springt direkt zur Übung mit Planziel.
-- **Verlauf:** Diagramme (beste Zeit je Halteübung / Klimmzüge pro Tag), Wochenübersicht, alle Einträge mit Löschen.
-- **Daten:** IndexedDB auf dem Handy (übersteht Updates), Export JSON/CSV, Import JSON.
+
+### Halten (Dead Hang, Deep Squat, Reiterstand, Bear Plank)
+- Übung oben wählen (Hang | Squat | Reiter | Bear), Variante je Übung.
+- Countdown, Stoppuhr mit Zehntelsekunden, optionales Ziel mit Ton + Vibration, Piep alle 10 s.
+- **Stopp per Sprachbefehl** („Stopp“, „Halt“, „Fertig“, „Ende“, „Schluss“; im Countdown auch „Abbrechen“). Gespeichert wird der Moment, in dem du zu sprechen beginnst. Braucht Internet.
+- **Pause zwischen Sätzen:** automatisch 2× Haltezeit (60–180 s) oder fester Wert; 0 = aus. Signal am Ende, Antippen überspringt.
+- Bestzeit je Übung und Variante. Bildschirm bleibt während Timer und Pause an.
+
+### Klimmzüge
+- Großer +/− Zähler, Varianten (Ober-/Untergriff, neutral, negativ, Band, Zusatzgewicht + kg).
+- Satz speichern, automatische Pausen-Uhr mit Signal.
+
+### Trainingsplan (adaptiv)
+- Einstellbar: Trainingstage, Tempo (vorsichtig/normal/ehrgeizig), je Übung an/aus, Variante, Sätze, Startziel. Ziele jederzeit manuell änderbar.
+- **Steigerung:** nach 3/2/1 geschafften Einheiten (je nach Tempo). Halten +10 % (mind. +5 s), Klimmzüge +1 Wdh. (ab 12 Wdh. ein Satz mehr, zurück auf 8). Klar übertroffen (+15 % bzw. +2 Wdh.) zählt doppelt.
+- **Regelmäßig** (≥ 80 % der Plantage in 14 Tagen): Steigerung eine Einheit früher.
+- **Nachlassend** (< 50 %): Steigerung pausiert.
+- **Pausen:** ab 7/14/28 Tagen Ziel −10/20/30 %. Zweimal deutlich verfehlt (< 80 %): −10 %.
+- Satzanzeige: ● Ziel erreicht · ◐ Satz gemacht, Ziel verfehlt · ○ offen.
+- „Los“ springt direkt zur Übung mit Planziel. Status (Regelmäßigkeit, letztes Training) und Liste der letzten Anpassungen mit Grund.
+
+### Trainingserinnerungen
+- Benachrichtigung an Plantagen ohne Training und nach X Tagen ohne Training (einstellbar, Standard 3).
+- Höchstens eine pro Tag, keine zwischen 21 und 8 Uhr, nicht wenn heute schon trainiert.
+- Chrome weckt die App selbst (höchstens etwa zweimal täglich, abhängig von der Nutzung) – die Uhrzeit ist nicht planbar. Nur in der installierten App. „Jetzt prüfen & testen“ zeigt sofort, ob es funktioniert.
+
+### Verlauf
+- Diagramm je Halteübung (beste Zeit pro Tag) und Klimmzüge (gesamt pro Tag), Wochenübersicht, alle Einträge mit Löschen.
+
+### Daten & Sicherung
+- Speicherung in IndexedDB auf dem Handy (übersteht App-Updates).
+- **Automatische Sicherung:** nach jeder Änderung wird `hangpull-sicherung.json` (Einträge, Plan, Einstellungen) in einen freigegebenen Ordner geschrieben. Bei leerer App wird die Wiederherstellung angeboten. Eine leere App überschreibt nie eine gefüllte Sicherung.
+- Manuell: Export JSON/CSV, Import JSON.
 
 ## Installation
-1. `icon-192.png` und `icon-512.png` über **Add file → Upload files** in dieses Repository hochladen (falls noch nicht vorhanden).
-2. **Settings → Pages** → *Deploy from a branch* → `main` / `/ (root)` → **Save**.
-3. Nach 1–2 Minuten in Chrome auf dem Handy öffnen: https://meisenreich.github.io/fitness/
-4. Menü ⋮ → **App installieren**, dann einmal vom Startbildschirm starten – ab dann offline.
+1. **Settings → Pages** → *Deploy from a branch* → `main` / `/ (root)` → **Save** (Repository muss öffentlich sein).
+2. Nach 1–2 Minuten in Chrome auf dem Handy öffnen: https://meisenreich.github.io/fitness/
+3. Menü ⋮ → **App installieren**, dann vom Startbildschirm starten – ab dann offline.
+4. **Sicherung einrichten:** Einst. → Automatische Sicherung → **Sicherungsordner wählen** → in „Downloads“ einen Ordner `HangPull` anlegen und wählen (den Download-Ordner selbst lässt Android nicht zu).
+5. Optional: Einst. → Trainingserinnerungen einschalten; in den Android-Akkueinstellungen Chrome auf „Nicht eingeschränkt“ setzen.
+
+## Daten wiederherstellen
+App öffnen → Hinweis „Keine Trainingsdaten auf diesem Gerät“ → **Aus Sicherung laden** → Ordner `HangPull` wählen. Alternativ: Einst. → **Aus Sicherung laden** oder Import JSON.
+
+Fragt die App nach einem Neustart nach „Sicherung freigeben“: einmal tippen – bis dahin wird nicht gesichert.
 
 ## Updates
 Neue Dateien committen und in `sw.js` die Cache-Version (`hangpull-vN`) erhöhen. App auf dem Handy zweimal öffnen/schließen. Daten bleiben erhalten.
 
+## Dateien
+| Datei | Inhalt |
+|---|---|
+| `index.html` | gesamte App (Oberfläche, Logik, Speicherung) |
+| `sw.js` | Service Worker: Offline-Cache, Trainingserinnerungen |
+| `manifest.webmanifest` | App-Name, Symbole, Darstellung |
+| `icon.svg`, `icon-192.png`, `icon-512.png` | App-Symbole |
+
 ## Prüfliste
-- Chrome bietet „App installieren“ an (alternativ am PC: DevTools → Lighthouse/Application → Manifest ohne Fehler).
-- Flugmodus an → App öffnen → funktioniert.
-- Hang starten → Bildschirm geht nicht aus; Ziel 5 s eingeben → Ton + Vibration kommen.
-- Satz speichern → Pausen-Uhr läuft, Signal am Ende.
-- Update-Test: ein paar Einträge anlegen → Cache-Version erhöhen, hochladen → App neu öffnen → Einträge noch da.
-- Export JSON einmal ausprobieren und die Datei z. B. in Google Drive ablegen.
+- Chrome bietet „App installieren“ an.
+- Flugmodus an → App öffnen → funktioniert (außer Sprach-Stopp).
+- Hang starten → Bildschirm geht nicht aus; Ziel 5 s → Ton + Vibration.
+- Satz speichern → Pause läuft, Signal am Ende; Satzpunkte im Plan aktualisiert.
+- Einst. → „Letzte Sicherung“ zeigt die aktuelle Uhrzeit; Datei liegt in `Downloads/HangPull`.
+- Erinnerungen: „Jetzt prüfen & testen“ → Benachrichtigung erscheint.
 
 ## Hinweise
 - **Ton:** Medienlautstärke muss an sein (nicht nur Klingelton).
-- **Daten nicht löschen:** „Websitedaten löschen“ für die github.io-Adresse oder App deinstallieren entfernt die Einträge → vorher exportieren.
-- Der Pausen-Timer piept nur, solange die App im Vordergrund ist (Bildschirm bleibt dafür an).
+- **Websitedaten löschen / App deinstallieren** entfernt die Daten auf dem Handy – die Sicherungsdatei bleibt erhalten.
+- Die Daten gehören zur Adresse `meisenreich.github.io`. Unter einer anderen Adresse (z. B. localhost) startet die App leer.
+- Timer- und Pausensignale kommen nur, solange die App im Vordergrund ist.
