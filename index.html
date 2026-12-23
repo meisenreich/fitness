@@ -65,6 +65,7 @@
 </style>
 </head>
 <body>
+<div id="bkBanner" class="card" style="display:none;margin:12px 16px 0;border:1px solid var(--acc)"></div>
 <header id="title">Dead Hang</header>
 <main>
 
@@ -223,6 +224,13 @@
     <p class="small" id="remInfo"></p>
   </div>
   <div class="card">
+    <h2>Automatische Sicherung</h2>
+    <p class="small">Die App schreibt nach jeder Änderung eine Sicherungsdatei <b>hangpull-sicherung.json</b> in einen Ordner auf dem Handy und liest sie bei Datenverlust wieder ein. Tipp: in „Downloads“ einen Ordner <b>HangPull</b> anlegen und diesen wählen – den Download-Ordner selbst lässt Android nicht zu.</p>
+    <button id="bkPick" class="pri wide">Sicherungsordner wählen</button>
+    <div class="row" style="margin-top:10px"><button id="bkNow">Jetzt sichern</button><button id="bkRestore">Aus Sicherung laden</button></div>
+    <p class="small" id="bkInfo"></p>
+  </div>
+  <div class="card">
     <h2>Daten sichern</h2>
     <p class="small">Alle Daten liegen nur auf diesem Handy. Exportiere regelmäßig eine Sicherung (z. B. nach Google Drive).</p>
     <div class="row"><button id="exJson">Export JSON</button><button id="exCsv">Export CSV</button></div>
@@ -230,7 +238,7 @@
     <input type="file" id="imFile" accept="application/json,.json">
     <p class="small" id="persist"></p>
   </div>
-  <div class="card small">Version 8 · Trainingserinnerungen · offline nutzbar · keine Konten, keine Cloud</div>
+  <div class="card small">Version 9 · Automatische Sicherung · offline nutzbar · keine Konten, keine Cloud</div>
 </section>
 
 </main>
@@ -520,6 +528,7 @@ async function refresh(){
   renderPlan();
   renderHistory();
   syncReminderMeta();
+  bkSchedule();
 }
 
 function renderHistory(){
@@ -819,6 +828,108 @@ $('remTest').onclick = async () => {
   reg.active.postMessage({type:'check-reminder', test:true}, [ch.port2]);
 };
 
+
+/* ---------- Automatische Sicherung in Datei (File System Access) ---------- */
+const BK_FILE = 'hangpull-sicherung.json';
+const bk = { dir: null, timer: 0, last: localStorage.getItem('bkLast') || '', supported: 'showDirectoryPicker' in window };
+// Ordner-Freigabe in eigener Datenbank merken (übersteht App-Updates)
+function bkDB(){ return new Promise((res, rej) => { const r = indexedDB.open('hangpull-backup', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function bkGetHandle(){ try{ const d = await bkDB(); return await new Promise(r => { const q = d.transaction('kv').objectStore('kv').get('dir'); q.onsuccess = () => r(q.result || null); q.onerror = () => r(null); }); }catch(_){ return null; } }
+async function bkSetHandle(h){ const d = await bkDB(); await new Promise(r => { const t = d.transaction('kv','readwrite'); t.objectStore('kv').put(h, 'dir'); t.oncomplete = r; }); }
+async function bkPerm(h, ask){
+  if (!h || !h.queryPermission) return !!h;
+  const o = {mode:'readwrite'};
+  if (await h.queryPermission(o) === 'granted') return true;
+  return ask ? (await h.requestPermission(o)) === 'granted' : false;
+}
+function bkSnapshot(){
+  const settings = {};
+  for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k !== 'plan' && k !== 'bkLast') settings[k] = localStorage.getItem(k); }
+  return {app:'hangpull', version:9, saved:new Date().toISOString(), entries, plan, settings};
+}
+async function bkRead(h){
+  try{ const f = await (await h.getFileHandle(BK_FILE)).getFile(); const d = JSON.parse(await f.text()); return Array.isArray(d.entries) ? d : null; }catch(_){ return null; }
+}
+async function bkWrite(ask){
+  const h = bk.dir; if (!h || !entries) return 'kein Ordner';
+  if (!await bkPerm(h, ask)){ bkUI(); return 'keine Freigabe'; }
+  // Schutz: eine leere App überschreibt nie eine gefüllte Sicherung
+  if (!entries.length){ const old = await bkRead(h); if (old && old.entries.length) { bkUI(); return 'übersprungen (App leer)'; } }
+  const fh = await h.getFileHandle(BK_FILE, {create:true});
+  const w = await fh.createWritable(); await w.write(JSON.stringify(bkSnapshot())); await w.close();
+  bk.last = new Date().toLocaleString('de-DE', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+  localStorage.setItem('bkLast', bk.last); bkUI(); return 'ok';
+}
+function bkSchedule(){ if (!bk.dir) return; clearTimeout(bk.timer); bk.timer = setTimeout(() => bkWrite(false).catch(() => {}), 1500); }
+async function bkRestore(data){
+  await clearAll();
+  for (const e of data.entries){ if (![...HOLD,'pull'].includes(e.type) || typeof e.ts !== 'number') continue; const { id, ...rest } = e; await addEntry(rest); }
+  if (data.settings) for (const [k, v] of Object.entries(data.settings)) localStorage.setItem(k, v);
+  if (data.plan){ plan = data.plan; savePlan(); }
+  loadSettings(); $('remOn').checked = localStorage.getItem('remOn') === '1';
+  selectEx(HOLD.includes(localStorage.getItem('hEx')) ? localStorage.getItem('hEx') : 'hang');
+  await refresh(); toast(data.entries.length + ' Einträge wiederhergestellt');
+}
+async function bkUI(){
+  const info = [], ban = $('bkBanner');
+  let need = false;
+  if (!bk.supported) info.push('Dieser Browser kann keine Ordner freigeben – bitte regelmäßig „Export JSON“ nutzen.');
+  else if (!bk.dir) info.push('Noch kein Sicherungsordner gewählt.');
+  else {
+    const ok = await bkPerm(bk.dir, false);
+    info.push('Ordner: ' + bk.dir.name + ' · ' + (ok ? 'Freigabe aktiv' : 'Freigabe nötig (einmal tippen)'));
+    info.push('Letzte Sicherung: ' + (bk.last || 'noch keine'));
+    need = !ok;
+  }
+  $('bkInfo').textContent = info.join(' · ');
+  $('bkPick').textContent = bk.dir ? 'Anderen Ordner wählen' : 'Sicherungsordner wählen';
+  const empty = entries && !entries.length;
+  if (bk.supported && empty){
+    ban.style.display = 'block';
+    ban.innerHTML = '<b>Keine Trainingsdaten auf diesem Gerät.</b><p class="small" style="margin:6px 0 10px">Falls es eine Sicherung gibt, hier wiederherstellen.</p><button class="pri wide" data-bk="restore">Aus Sicherung laden</button>';
+  } else if (need){
+    ban.style.display = 'block';
+    ban.innerHTML = '<p class="small" style="margin:0 0 8px">Die automatische Sicherung braucht nach dem Neustart einmal deine Freigabe.</p><button class="pri wide" data-bk="grant">Sicherung freigeben</button>';
+  } else ban.style.display = 'none';
+}
+async function bkLoadFrom(h){
+  if (!await bkPerm(h, true)) return toast('Keine Freigabe für den Ordner');
+  const data = await bkRead(h);
+  if (!data) return alert('Im Ordner „' + h.name + '“ wurde keine ' + BK_FILE + ' gefunden.');
+  const when = data.saved ? new Date(data.saved).toLocaleString('de-DE') : 'unbekannt';
+  if (confirm('Sicherung vom ' + when + ' mit ' + data.entries.length + ' Einträgen gefunden.\nAktuelle Daten in der App dadurch ERSETZEN?')) await bkRestore(data);
+}
+async function bkChoose(){
+  try{ const h = await showDirectoryPicker({id:'hangpull', mode:'readwrite', startIn:'downloads'}); bk.dir = h; await bkSetHandle(h); return h; }
+  catch(_){ return null; }   // abgebrochen
+}
+$('bkPick').onclick = async () => {
+  const h = await bkChoose(); if (!h) return;
+  const data = await bkRead(h);
+  if (data && data.entries.length > (entries ? entries.length : 0)) await bkLoadFrom(h);
+  const r = await bkWrite(true); if (r === 'ok') toast('Sicherung eingerichtet');
+};
+$('bkNow').onclick = async () => {
+  if (!bk.dir && !await bkChoose()) return;
+  const r = await bkWrite(true); toast(r === 'ok' ? 'Gesichert' : 'Nicht gesichert: ' + r);
+};
+$('bkRestore').onclick = async () => { const h = bk.dir || await bkChoose(); if (h) bkLoadFrom(h); };
+$('bkBanner').addEventListener('click', async ev => {
+  const a = ev.target.dataset && ev.target.dataset.bk; if (!a) return;
+  if (a === 'grant'){ if (await bkPerm(bk.dir, true)) await bkWrite(false); bkUI(); }
+  if (a === 'restore'){ const h = bk.dir || await bkChoose(); if (h) await bkLoadFrom(h); bkUI(); }
+});
+async function bkInit(){
+  if (!bk.supported) return bkUI();
+  bk.dir = await bkGetHandle();
+  // Daten weg, aber Ordner bekannt und freigegeben -> direkt anbieten
+  if (bk.dir && entries && !entries.length && await bkPerm(bk.dir, false)){
+    const data = await bkRead(bk.dir);
+    if (data && data.entries.length) await bkLoadFrom(bk.dir);
+  }
+  bkUI();
+}
+
 /* ---------- Löschen (mit Rückfrage) ---------- */
 document.addEventListener('click', async ev => {
   const id = ev.target.dataset && ev.target.dataset.del;
@@ -832,7 +943,7 @@ function download(name, text, type){
   a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
 }
-$('exJson').onclick = () => download('hangpull-sicherung-'+todayKey()+'.json', JSON.stringify({app:'hangpull', version:5, entries, plan}, null, 1), 'application/json');
+$('exJson').onclick = () => download('hangpull-sicherung-'+todayKey()+'.json', JSON.stringify({app:'hangpull', version:9, entries, plan}, null, 1), 'application/json');
 $('exCsv').onclick = () => {
   const rows = [['datum','uhrzeit','typ','sekunden','wiederholungen','variante','kg']].concat(
     entries.map(e => [dayKey(e.ts), timeLabel(e.ts), e.type, e.sec ?? '', e.reps ?? '', e.variant, e.kg ?? '']));
@@ -880,6 +991,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   $('remOn').checked = localStorage.getItem('remOn') === '1';
   $('remDays').value = localStorage.getItem('remDays') || 3;
   if ('serviceWorker' in navigator){ syncReminderMeta(); remStatus(); }
+  bkInit();
 })();
 </script>
 </body>
