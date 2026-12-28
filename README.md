@@ -2,13 +2,16 @@
 
 Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, Deep Squat, Shaolin-Reiterstand, Bear Plank und Klimmzüge. Keine APK, kein Konto, keine Cloud – alle Daten bleiben auf dem Handy.
 
-**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v9**
+**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v10**
 
 ## Funktionen
 
 ### Halten (Dead Hang, Deep Squat, Reiterstand, Bear Plank)
 - Übung oben wählen (Hang | Squat | Reiter | Bear), Variante je Übung.
-- Countdown, Stoppuhr mit Zehntelsekunden, optionales Ziel mit Ton + Vibration, Piep alle 10 s.
+- Countdown, Stoppuhr mit Zehntelsekunden, optionales Ziel.
+- **Zwischensignale** als Ansage („zwanzig“), Zähltöne (lang = 1 Min., kurz = 10 s, tief = 5 s; auch als Vibration), einfacher Piep oder aus. Abstand 5–30 s, gehaltene Zeit oder Restzeit. Ohne deutsche Stimme kommen Zähltöne.
+- **Zielsignal:** eigene Dreitonfolge + Vibration, einmal oder alle 5 s; die Zeit wird grün. Danach zählen die Signale die Zeit über dem Ziel („Ziel plus zehn“).
+- Alles unter Einst. → Signale beim Halten, mit „Probe hören“.
 - **Stopp per Sprachbefehl** („Stopp“, „Halt“, „Fertig“, „Ende“, „Schluss“; im Countdown auch „Abbrechen“). Gespeichert wird der Moment, in dem du zu sprechen beginnst. Braucht Internet.
 - **Pause zwischen Sätzen:** automatisch 2× Haltezeit (60–180 s) oder fester Wert; 0 = aus. Signal am Ende, Antippen überspringt.
 - Bestzeit je Übung und Variante. Bildschirm bleibt während Timer und Pause an.
@@ -65,7 +68,8 @@ Neue Dateien committen und in `sw.js` die Cache-Version (`hangpull-vN`) erhöhen
 ## Prüfliste
 - Chrome bietet „App installieren“ an.
 - Flugmodus an → App öffnen → funktioniert (außer Sprach-Stopp).
-- Hang starten → Bildschirm geht nicht aus; Ziel 5 s → Ton + Vibration.
+- Hang starten → Bildschirm geht nicht aus; Ziel 5 s → Dreitonfolge + Vibration, Ansage „Ziel erreicht“, Zeit wird grün.
+- Flugmodus an → Einst. → „Probe hören“ → Ansage oder Zähltöne.
 - Satz speichern → Pause läuft, Signal am Ende; Satzpunkte im Plan aktualisiert.
 - Einst. → „Letzte Sicherung“ zeigt die aktuelle Uhrzeit; Datei liegt in `Downloads/HangPull`.
 - Erinnerungen: „Jetzt prüfen & testen“ → Benachrichtigung erscheint.
