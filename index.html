@@ -261,7 +261,7 @@
     <input type="file" id="imFile" accept="application/json,.json">
     <p class="small" id="persist"></p>
   </div>
-  <div class="card small">Version 10 · Ansage und Zähltöne beim Halten · offline nutzbar · keine Konten, keine Cloud</div>
+  <div class="card small">Version 11 · Ansage und Zähltöne beim Halten · offline nutzbar · keine Konten, keine Cloud</div>
 </section>
 
 </main>
@@ -987,7 +987,7 @@ async function bkPerm(h, ask){
 function bkSnapshot(){
   const settings = {};
   for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k !== 'plan' && k !== 'bkLast') settings[k] = localStorage.getItem(k); }
-  return {app:'hangpull', version:10, saved:new Date().toISOString(), entries, plan, settings};
+  return {app:'hangpull', version:11, saved:new Date().toISOString(), entries, plan, settings};
 }
 async function bkRead(h){
   try{ const f = await (await h.getFileHandle(BK_FILE)).getFile(); const d = JSON.parse(await f.text()); return Array.isArray(d.entries) ? d : null; }catch(_){ return null; }
@@ -1009,8 +1009,10 @@ async function bkRestore(data){
   if (data.settings) for (const [k, v] of Object.entries(data.settings)) localStorage.setItem(k, v);
   if (data.plan){ plan = data.plan; savePlan(); }
   loadSettings(); $('remOn').checked = localStorage.getItem('remOn') === '1';
+  $('remDays').value = localStorage.getItem('remDays') || 3;
   selectEx(HOLD.includes(localStorage.getItem('hEx')) ? localStorage.getItem('hEx') : 'hang');
   await refresh(); toast(data.entries.length + ' Einträge wiederhergestellt');
+  setReminder($('remOn').checked);   // Erinnerungen bei Chrome an- bzw. abmelden wie in der Sicherung
 }
 async function bkUI(){
   const info = [], ban = $('bkBanner');
@@ -1085,7 +1087,7 @@ function download(name, text, type){
   a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
 }
-$('exJson').onclick = () => download('hangpull-sicherung-'+todayKey()+'.json', JSON.stringify({app:'hangpull', version:10, entries, plan}, null, 1), 'application/json');
+$('exJson').onclick = () => download('hangpull-sicherung-'+todayKey()+'.json', JSON.stringify({app:'hangpull', version:11, entries, plan}, null, 1), 'application/json');
 $('exCsv').onclick = () => {
   const rows = [['datum','uhrzeit','typ','sekunden','wiederholungen','variante','kg']].concat(
     entries.map(e => [dayKey(e.ts), timeLabel(e.ts), e.type, e.sec ?? '', e.reps ?? '', e.variant, e.kg ?? '']));
