@@ -19,6 +19,7 @@
   h2{font-size:15px;color:var(--mut);margin:0 0 8px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
   .big{font-size:84px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;line-height:1.05;margin:8px 0}
   .big.run{color:var(--acc)}
+  .big.run.goal{color:var(--ok)}
   .sub{text-align:center;color:var(--mut);min-height:22px}
   button{font:inherit;border:0;border-radius:14px;padding:14px 16px;background:var(--line);color:var(--txt);font-weight:600}
   button.pri{background:var(--acc);color:#111}
@@ -206,7 +207,29 @@
     <h2>Signale</h2>
     <div class="chk"><input type="checkbox" id="sSound" checked><label for="sSound" style="margin:0">Töne</label></div>
     <div class="chk"><input type="checkbox" id="sVib" checked><label for="sVib" style="margin:0">Vibration</label></div>
-    <div class="chk"><input type="checkbox" id="sTick" checked><label for="sTick" style="margin:0">Piep alle 10 Sek. bei Halteübungen</label></div>
+    <label for="sVol">Lautstärke</label>
+    <input type="range" id="sVol" min="10" max="100" step="10" value="100" style="width:100%">
+  </div>
+  <div class="card">
+    <h2>Signale beim Halten</h2>
+    <label for="sTickMode">Zwischensignal</label>
+    <select id="sTickMode">
+      <option value="say">Ansage („zwanzig“)</option>
+      <option value="count">Zähltöne</option>
+      <option value="beep">Einfacher Piep</option>
+      <option value="off">Aus</option>
+    </select>
+    <div class="row">
+      <div><label for="sTickInt">Abstand</label>
+        <select id="sTickInt"><option value="5">5 Sek.</option><option value="10" selected>10 Sek.</option><option value="15">15 Sek.</option><option value="20">20 Sek.</option><option value="30">30 Sek.</option></select></div>
+      <div><label for="sTickRef">Zeitangabe</label>
+        <select id="sTickRef"><option value="held">Gehaltene Zeit</option><option value="left">Restzeit bis Ziel</option></select></div>
+    </div>
+    <label for="sGoal">Zielsignal</label>
+    <select id="sGoal"><option value="once">Einmal</option><option value="repeat">Alle 5 Sek. bis zum Stopp</option></select>
+    <button class="wide" id="sigTest" style="margin-top:12px">Probe hören</button>
+    <p class="small"><b>Zähltöne:</b> langer Ton = 1 Minute, kurzer Ton = 10 Sek., tiefer Ton = 5 Sek. Mit Vibration im gleichen Muster (5 Sek. = ganz kurz). Nach dem Ziel zählen Ansage und höhere Töne die Zeit über dem Ziel.</p>
+    <p class="small" id="sigInfo"></p>
   </div>
   <div class="card">
     <h2>Sprachsteuerung (Halteübungen)</h2>
@@ -238,7 +261,7 @@
     <input type="file" id="imFile" accept="application/json,.json">
     <p class="small" id="persist"></p>
   </div>
-  <div class="card small">Version 9 · Automatische Sicherung · offline nutzbar · keine Konten, keine Cloud</div>
+  <div class="card small">Version 10 · Ansage und Zähltöne beim Halten · offline nutzbar · keine Konten, keine Cloud</div>
 </section>
 
 </main>
@@ -276,8 +299,8 @@ function allEntries(){ return new Promise(r => { tx('readonly').getAll().onsucce
 function clearAll(){ return new Promise(r => { tx('readwrite').clear().onsuccess = r; }); }
 
 /* ---------- Einstellungen (localStorage, unkritisch) ---------- */
-const SET_KEYS = ['sSound','sVib','sTick','sVoice'];
-const FIELD_KEYS = ['hCd','hRestIn','pVar','pKg','pRest'];
+const SET_KEYS = ['sSound','sVib','sVoice'];
+const FIELD_KEYS = ['hCd','hRestIn','pVar','pKg','pRest','sVol','sTickMode','sTickInt','sTickRef','sGoal'];
 
 /* ---------- Halteübungen ---------- */
 const EX = {
@@ -304,29 +327,116 @@ function selectEx(ex){
 }
 document.querySelectorAll('#exSeg button').forEach(b => b.onclick = () => { if (hState === 'idle') selectEx(b.dataset.ex); });
 $('hVar').onchange = () => { localStorage.setItem('hVar_'+curEx, $('hVar').value); refresh(); };
-$('hTarget').onchange = () => localStorage.setItem('hTarget_'+curEx, $('hTarget').value);
+$('hTarget').onchange = () => { localStorage.setItem('hTarget_'+curEx, $('hTarget').value); if (hState === 'run') setHoldTarget(); };
 const exLock = on => document.querySelectorAll('#exSeg button').forEach(b => b.disabled = on && b.dataset.ex !== curEx);
 function loadSettings(){
   SET_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) $(k).checked = v === '1'; $(k).onchange = () => localStorage.setItem(k, $(k).checked ? '1':'0'); });
   FIELD_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) $(k).value = v; $(k).onchange = () => { localStorage.setItem(k, $(k).value); refresh(); }; });
+  // bis v9: Piep nur an/aus
+  if (localStorage.getItem('sTickMode') === null && localStorage.getItem('sTick') === '0') $('sTickMode').value = 'off';
 }
 
 /* ---------- Signale ---------- */
-let ac;
-function beep(freq=880, ms=150){
+let ac, tones = [];
+let echoUntil = 0;   // bis dahin kann das Mikrofon eigene Signale hören
+const markEcho = ms => { echoUntil = Math.max(echoUntil, performance.now() + ms + 600); };
+// Tonfolge: [[Frequenz, Dauer ms, Pause danach ms], ...]
+function playTones(seq){
   if (!$('sSound').checked) return;
   try{
     ac = ac || new (window.AudioContext||window.webkitAudioContext)();
     if (ac.state === 'suspended') ac.resume();
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.frequency.value = freq; o.connect(g); g.connect(ac.destination);
-    g.gain.setValueAtTime(.25, ac.currentTime);
-    g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + ms/1000);
-    o.start(); o.stop(ac.currentTime + ms/1000);
+    const vol = .5 * $('sVol').value / 100;
+    let t = ac.currentTime, total = 0;
+    for (const [freq, ms, gap = 0] of seq){
+      const o = ac.createOscillator(), g = ac.createGain(), end = t + ms/1000;
+      o.frequency.value = freq; o.connect(g); g.connect(ac.destination);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(.001, end);
+      o.start(t); o.stop(end);
+      tones.push(o); o.onended = () => { tones = tones.filter(x => x !== o); };
+      t = end + gap/1000; total += ms + gap;
+    }
+    markEcho(total);
   }catch(_){}
 }
+function beep(freq=880, ms=150){ playTones([[freq, ms]]); }
 function vib(p){ if ($('sVib').checked && navigator.vibrate) navigator.vibrate(p); }
 function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('on'); setTimeout(()=>el.classList.remove('on'),1800); }
+
+/* ---------- Ansage und Haltesignale ---------- */
+const speech = {
+  failed: false, wait: 0, utter: null, later: 0,
+  voice(){
+    if (!('speechSynthesis' in window)) return null;
+    const de = speechSynthesis.getVoices().filter(v => /^de\b/i.test(v.lang.replace('_','-')));
+    return de.find(v => v.localService) || (navigator.onLine ? de[0] : null) || null;
+  },
+  ready(){ return !this.failed && !!this.voice(); },
+  // fallback läuft, wenn die Stimme nicht (rechtzeitig) startet
+  say(text, fallback, volume = $('sVol').value / 100){
+    this.cancel();
+    const u = this.utter = new SpeechSynthesisUtterance(text), v = this.voice();
+    u.voice = v; u.lang = v ? v.lang : 'de-DE'; u.volume = volume;
+    const fail = () => { if (this.utter !== u) return; this.cancel(); this.failed = true; sigInfo(); if (fallback) fallback(); };
+    u.onstart = () => { if (this.utter !== u) return; clearTimeout(this.wait); if (volume) markEcho(6000); };
+    u.onend = () => { if (this.utter !== u) return; clearTimeout(this.wait); this.utter = null; if (volume) echoUntil = performance.now() + 600; };
+    u.onerror = fail;
+    this.wait = setTimeout(fail, 1500);
+    speechSynthesis.speak(u);
+  },
+  cancel(){
+    clearTimeout(this.wait); clearTimeout(this.later);
+    if (this.utter){ this.utter = null; speechSynthesis.cancel(); echoUntil = Math.min(echoUntil, performance.now() + 600); }
+  },
+  // Stimme per Tipp auf Start stumm vorladen, damit die erste Ansage pünktlich kommt
+  warmUp(){ this.failed = false; if (tickMode() === 'say') this.say('eins', null, 0); }
+};
+function tickMode(){
+  const m = $('sTickMode').value;
+  return m === 'say' && (!$('sSound').checked || !speech.ready()) ? 'count' : m;
+}
+function sigInfo(){
+  const v = speech.voice();
+  $('sigInfo').textContent = $('sTickMode').value !== 'say' ? '' :
+    !v ? 'Keine deutsche Stimme verfügbar – es kommen Zähltöne.' :
+    speech.failed ? 'Die Stimme hat nicht reagiert – es kommen Zähltöne.' :
+    v.localService ? 'Deutsche Stimme auf dem Gerät gefunden.' : 'Die deutsche Stimme braucht Internet, offline kommen Zähltöne.';
+}
+if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', sigInfo);
+function stopSignals(){ speech.cancel(); tones.forEach(o => { try{ o.stop(); }catch(_){} }); tones = []; }
+function spokenTime(s){
+  const m = Math.floor(s/60), r = s % 60;
+  return ((m ? (m === 1 ? 'eine Minute' : m + ' Minuten') : '') + (r ? ' ' + r : '')).trim();
+}
+function countSignal(sec, over){
+  const f = over ? 1320 : 660, seq = [], v = [];
+  const add = (n, freq, ms, buzz = ms) => { for (let i = 0; i < n; i++){ seq.push([freq, ms, 130]); v.push(buzz, 130); } };
+  add(Math.floor(sec/60), f, 600); add(Math.floor(sec%60/10), f, 140); add(sec%10 >= 5 ? 1 : 0, f/2, 140, 50);
+  playTones(seq); vib(v);
+}
+// kind: 'held' gehalten, 'left' Restzeit, 'over' über dem Ziel
+function tickSignal(kind, sec){
+  const mode = tickMode(), over = kind === 'over';
+  if (mode === 'off') return;
+  stopSignals();
+  if (mode === 'beep') return beep(over ? 1320 : 660, 80);
+  if (mode === 'count') return countSignal(sec, over);
+  speech.say({held:'', left:'noch ', over:'Ziel plus '}[kind] + spokenTime(sec), () => countSignal(sec, over));
+}
+function goalSignal(repeat){
+  stopSignals();
+  playTones([[880,130,30],[1109,130,30],[1480,400]]); vib([200,100,200]);
+  if (!repeat && tickMode() === 'say') speech.later = setTimeout(() => speech.say('Ziel erreicht'), 750);
+}
+let sigTimers = [];
+function stopSigTest(){ sigTimers.forEach(clearTimeout); sigTimers = []; stopSignals(); }
+$('sigTest').onclick = () => {
+  if (hState !== 'idle') return toast('Erst die Übung stoppen');
+  stopSigTest(); speech.failed = false; sigInfo();
+  tickSignal($('sTickRef').value, 20);
+  sigTimers = [setTimeout(() => goalSignal(false), 2500), setTimeout(() => tickSignal('over', 10), 5500)];
+};
 
 /* ---------- Bildschirm wach halten ---------- */
 let wl = null, wantWake = false;
@@ -351,7 +461,8 @@ const voice = {
     this.on = true; this.speechAt = 0;
     const r = this.rec = new SR();
     r.lang = 'de-DE'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
-    r.onspeechstart = () => { this.speechAt = performance.now(); };
+    // Eigene Signale nicht als Sprechbeginn werten, sonst wird eine zu frühe Stoppzeit gespeichert
+    r.onspeechstart = () => { this.speechAt = performance.now() < echoUntil ? 0 : performance.now(); };
     r.onresult = ev => {
       for (let i = ev.resultIndex; i < ev.results.length; i++){
         for (let a = 0; a < ev.results[i].length; a++){
@@ -389,29 +500,59 @@ const todayKey = () => dayKey(Date.now());
 const timeLabel = ts => new Date(ts).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
 
 /* ---------- HALTE-TIMER (Hang, Squat, Reiterstand) ---------- */
-let hState = 'idle', hStart = 0, hRaf = 0, hLastTick = 0, hTargetHit = false, hCdTimer = 0;
+let hState = 'idle', hStart = 0, hRaf = 0, hCdTimer = 0;
+let hTgt = 0, hTargetHit = false, hGoalAt = 0, hTickKey = '';
+const GOAL_REPEAT = 5;
+// Letzte überschrittene Signalmarke, z. B. ['left', 20]
+function holdMark(s){
+  const step = +$('sTickInt').value || 10;
+  if (hTargetHit) return ['over', Math.floor((s - hTgt)/step)*step];
+  if (hTgt > 0 && $('sTickRef').value === 'left') return ['left', Math.ceil((hTgt - s)/step)*step];
+  return ['held', Math.floor(s/step)*step];
+}
+function setHoldTarget(){
+  const s = (performance.now() - hStart)/1000;
+  hTgt = Math.max(0, +$('hTarget').value || 0);
+  hTargetHit = hTgt > 0 && s >= hTgt; hGoalAt = s;
+  hTickKey = holdMark(s).join();
+  $('hTime').classList.toggle('goal', hTargetHit);
+}
+function holdSignals(s){
+  if (hTgt > 0 && !hTargetHit && s >= hTgt){
+    hTargetHit = true; hGoalAt = s; hTickKey = holdMark(s).join();
+    $('hTime').classList.add('goal'); $('hSub').textContent = 'Ziel erreicht! Weiter so';
+    return goalSignal(false);
+  }
+  const [kind, sec] = holdMark(s), key = kind + ',' + sec;
+  if (key !== hTickKey){
+    hTickKey = key;
+    // Kurz vor dem Ziel hat das Zielsignal Vorrang
+    if (sec > 0 && $('sTickMode').value !== 'off' && !(kind === 'held' && hTgt > 0 && hTgt - s < 1.5)){
+      if (hTargetHit) hGoalAt = s;
+      return tickSignal(kind, sec);
+    }
+  }
+  if (hTargetHit && $('sGoal').value === 'repeat' && s - hGoalAt >= GOAL_REPEAT){ hGoalAt = s; goalSignal(true); }
+}
 function hRender(){
   const s = (performance.now() - hStart)/1000;
   $('hTime').textContent = fmtSec(s);
-  const tick = Math.floor(s/10);
-  if ($('sTick').checked && tick > hLastTick){ hLastTick = tick; beep(660,80); }
-  const tgt = +$('hTarget').value;
-  if (tgt > 0 && !hTargetHit && s >= tgt){ hTargetHit = true; beep(1200,400); vib([200,100,200]); $('hSub').textContent = 'Ziel erreicht! Weiter so'; }
+  holdSignals(s);
   hRaf = requestAnimationFrame(hRender);
 }
 function hGo(){
-  hState = 'run'; hStart = performance.now(); hLastTick = 0; hTargetHit = false;
+  hState = 'run'; hStart = performance.now(); setHoldTarget();
   $('hTime').classList.add('run'); $('hSub').textContent = 'Läuft – tippen zum Stoppen';
   $('hBtn').textContent = 'Stopp'; $('hBtn').className = 'stop wide';
   beep(1200,250); vib(150);
   hRender();
 }
 async function hStop(save, stopAt){
-  cancelAnimationFrame(hRaf); clearInterval(hCdTimer); voice.stop();
+  cancelAnimationFrame(hRaf); clearInterval(hCdTimer); voice.stop(); stopSignals();
   const end = stopAt || performance.now();
   const sec = hState === 'run' ? Math.max(0, (end - hStart)/1000) : 0;
   hState = 'idle'; wake(false); exLock(false);
-  $('hTime').classList.remove('run'); $('hBtn').textContent = 'Start'; $('hBtn').className = 'pri wide';
+  $('hTime').classList.remove('run','goal'); $('hBtn').textContent = 'Start'; $('hBtn').className = 'pri wide';
   if (save && sec >= 1){
     const prev = best(curEx, $('hVar').value);
     await addEntry({type:curEx, ts:Date.now(), sec:+sec.toFixed(1), variant:$('hVar').value});
@@ -446,10 +587,11 @@ function holdRest(sec){
   };
   $('hRest').style.display = 'block'; upd(); hRestTimer = setInterval(upd, 1000);
 }
+['sTickMode','sSound'].forEach(id => $(id).addEventListener('change', sigInfo));
 $('hRest').onclick = () => { stopHoldRest(); wake(false); };
 $('hBtn').onclick = () => {
   if (hState === 'idle'){
-    stopHoldRest();
+    stopHoldRest(); stopSigTest(); speech.warmUp();
     wake(true); beep(1,1); exLock(true); // Audio per Tipp freischalten
     voice.start(onVoice);
     let n = Math.max(0, +$('hCd').value || 0);
@@ -845,7 +987,7 @@ async function bkPerm(h, ask){
 function bkSnapshot(){
   const settings = {};
   for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k !== 'plan' && k !== 'bkLast') settings[k] = localStorage.getItem(k); }
-  return {app:'hangpull', version:9, saved:new Date().toISOString(), entries, plan, settings};
+  return {app:'hangpull', version:10, saved:new Date().toISOString(), entries, plan, settings};
 }
 async function bkRead(h){
   try{ const f = await (await h.getFileHandle(BK_FILE)).getFile(); const d = JSON.parse(await f.text()); return Array.isArray(d.entries) ? d : null; }catch(_){ return null; }
@@ -943,7 +1085,7 @@ function download(name, text, type){
   a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
 }
-$('exJson').onclick = () => download('hangpull-sicherung-'+todayKey()+'.json', JSON.stringify({app:'hangpull', version:9, entries, plan}, null, 1), 'application/json');
+$('exJson').onclick = () => download('hangpull-sicherung-'+todayKey()+'.json', JSON.stringify({app:'hangpull', version:10, entries, plan}, null, 1), 'application/json');
 $('exCsv').onclick = () => {
   const rows = [['datum','uhrzeit','typ','sekunden','wiederholungen','variante','kg']].concat(
     entries.map(e => [dayKey(e.ts), timeLabel(e.ts), e.type, e.sec ?? '', e.reps ?? '', e.variant, e.kg ?? '']));
@@ -977,7 +1119,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
 
 /* ---------- Start ---------- */
 (async () => {
-  loadSettings();
+  loadSettings(); sigInfo();
   loadPlan();
   selectEx(curEx);
   await openDB();
