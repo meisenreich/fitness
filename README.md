@@ -1,13 +1,13 @@
 # Hang & Pull – Trainings-Tracker (PWA)
 
-Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, Deep Squat, Shaolin-Reiterstand, Bear Plank und Klimmzüge. Keine APK, kein Konto, keine Cloud – alle Daten bleiben auf dem Handy.
+Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, Deep Squat, Shaolin-Reiterstand, Bear Plank, Schulterbrücke und Klimmzüge. Keine APK, kein Konto, keine Cloud – alle Daten bleiben auf dem Handy.
 
-**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v14**
+**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v15**
 
 ## Funktionen
 
-### Halten (Dead Hang, Deep Squat, Reiterstand, Bear Plank)
-- Übung oben wählen (Hang | Squat | Reiter | Bear), Variante je Übung.
+### Halten (Dead Hang, Deep Squat, Reiterstand, Bear Plank, Schulterbrücke)
+- Übung oben wählen (Hang | Squat | Reiter | Bear | Brücke), Variante je Übung.
 - Countdown, Stoppuhr mit Zehntelsekunden, optionales Ziel.
 - **Zwischensignale** als Ansage („zwanzig“), Zähltöne (lang = 1 Min., kurz = 10 s, tief = 5 s; auch als Vibration), einfacher Piep oder aus. Abstand 5–30 s, gehaltene Zeit oder Restzeit. Ohne deutsche Stimme kommen Zähltöne.
 - **Zielsignal:** eigene Dreitonfolge + Vibration, einmal oder alle 5 s; die Zeit wird grün. Danach zählen die Signale die Zeit über dem Ziel („Ziel plus zehn“).
@@ -26,6 +26,7 @@ Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, D
 - **Regelmäßig** (≥ 80 % der Plantage in 14 Tagen): Klimmzüge steigen eine Einheit früher, Halteübungen nicht.
 - **Nachlassend** (< 50 %): Steigerung pausiert.
 - **Pausen:** ab 7/14/28 Tagen Ziel −10/20/30 %. Zweimal deutlich verfehlt (< 80 %): −10 % (Klimmzüge mind. eine Wdh. weniger).
+- **Schulterbrücke:** kommt beim Update auf v15 automatisch mit 2×30 s in einen laufenden Plan (abschaltbar). Ab 60 s schlägt der Plan die einbeinige Variante vor.
 - Satzanzeige: ● Ziel erreicht · ◐ Satz gemacht, Ziel verfehlt · ○ offen.
 - „Los“ springt direkt zur Übung mit Planziel. Status (Regelmäßigkeit, letztes Training) und Liste der letzten Anpassungen mit Grund.
 

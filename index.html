@@ -84,6 +84,7 @@
     <button data-ex="squat">Squat</button>
     <button data-ex="horse">Reiter</button>
     <button data-ex="bear">Bear</button>
+    <button data-ex="bridge">Brücke</button>
   </div>
   <div class="card">
     <div class="big" id="hTime">0,0</div>
@@ -197,6 +198,10 @@
     <canvas id="c-bear"></canvas>
   </div>
   <div class="card">
+    <h2>Schulterbrücke – bester pro Tag (Sek.)</h2>
+    <canvas id="c-bridge"></canvas>
+  </div>
+  <div class="card">
     <h2>Klimmzüge – gesamt pro Tag</h2>
     <canvas id="cPull"></canvas>
   </div>
@@ -308,7 +313,7 @@ function allEntries(){ return new Promise(r => { tx('readonly').getAll().onsucce
 function clearAll(){ return new Promise(r => { tx('readwrite').clear().onsuccess = r; }); }
 
 /* ---------- Version: bei jedem Update zusammen mit CACHE in sw.js erhöhen ---------- */
-const APP_VERSION = 14;
+const APP_VERSION = 15;
 $('appVer').textContent = APP_VERSION;
 
 /* ---------- Einstellungen (localStorage, unkritisch) ---------- */
@@ -324,7 +329,9 @@ const EX = {
   horse: {name:'Reiterstand', short:'Reiter', cue:'In den Stand …',       color:'#a78bfa',
           vars:['Hoch (Einsteiger)','Mittel','Tief (Oberschenkel waagerecht)','Tief mit Armhaltung']},
   bear:  {name:'Bear Plank',  short:'Bear',   cue:'Knie leicht anheben …', color:'#facc15',
-          vars:['Standard (Knie knapp über Boden)','Mit Schulter-Taps','Ein Bein gehoben (wechselnd)','Mit Gewichtsweste']}
+          vars:['Standard (Knie knapp über Boden)','Mit Schulter-Taps','Ein Bein gehoben (wechselnd)','Mit Gewichtsweste']},
+  bridge:{name:'Schulterbrücke', short:'Brücke', cue:'Hüfte anheben …',  color:'#2dd4bf',
+          vars:['Beidbeinig','Einbeinig (Seite je Satz wechseln)','Mit Gewicht auf der Hüfte']}
 };
 const HOLD = Object.keys(EX);
 let curEx = HOLD.includes(localStorage.getItem('hEx')) ? localStorage.getItem('hEx') : 'hang';
@@ -690,7 +697,7 @@ function renderHistory(){
   // Tagesaggregate
   const days = {};
   for (const e of entries){
-    const k = dayKey(e.ts); days[k] = days[k] || {hang:0, squat:0, horse:0, bear:0, pull:0, items:[]};
+    const k = dayKey(e.ts); days[k] = days[k] || {hang:0, squat:0, horse:0, bear:0, bridge:0, pull:0, items:[]};
     if (e.type==='pull') days[k].pull += e.reps; else if (e.type in EX) days[k][e.type] = Math.max(days[k][e.type], e.sec);
     days[k].items.push(e);
   }
@@ -743,7 +750,7 @@ const unit = e => e === 'pull' ? 'Wdh.' : 's';
 const WD = [[1,'Mo'],[2,'Di'],[3,'Mi'],[4,'Do'],[5,'Fr'],[6,'Sa'],[0,'So']];
 const NEED = {vorsichtig:3, normal:2, ehrgeizig:1};
 const PCT = {vorsichtig:.05, normal:.10, ehrgeizig:.15};
-const DEF = {hang:[3,20], squat:[2,60], horse:[2,30], bear:[2,30], pull:[3,3]};
+const DEF = {hang:[3,20], squat:[2,60], horse:[2,30], bear:[2,30], bridge:[2,30], pull:[3,3]};
 
 const keyToDate = k => { const [y,m,d] = k.split('-'); return new Date(y, m-1, d); };
 const addDays = (k, n) => { const d = keyToDate(k); d.setDate(d.getDate()+n); return dayKey(d.getTime()); };
@@ -838,9 +845,19 @@ function gapCut(e, lastKey, nowKey){
   decrease(e, f, gap + ' Tage Pause – Wiedereinstieg', nowKey);
 }
 
+// Plan aus einer älteren Version oder Sicherung: fehlende Übungen ergänzen. Die Schulterbrücke (neu in v15) ist gleich eingeschaltet.
+function addMissingEx(day){
+  for (const e of PLAN_EX){
+    if (plan.ex[e]) continue;
+    const p = plan.ex[e] = {on:e === 'bridge', sets:DEF[e][0], target:DEF[e][1], variant:exVars(e)[0], streak:0, fail:0, gapFor:null};
+    if (p.on) plan.log.unshift({day, e, from:'–', to:goalText(p), why:'Neu im Plan'});
+  }
+}
+
 function processPlan(){
   if (!plan || !plan.active) return;
   const today = todayKey();
+  addMissingEx(today);
   softenOldPull(today);
   for (let k = addDays(plan.lastEval, 1); k < today; k = addDays(k, 1)){
     const adh = adherence(k);
@@ -952,7 +969,7 @@ function renderPlan(){
   h += isPlanDay(tk) ? '' : `<p class="small">Ruhetag laut Plan – nächstes Training: <b>${nextPlanDay()}</b>. Freiwilliges Training zählt trotzdem.</p>`;
   h += '<p class="small" style="margin:0 0 6px">● Ziel erreicht · ◐ Satz gemacht · ○ offen</p>';
   h += on.map(e => { const p = plan.ex[e];
-    return `<div class="stat"><span><b>${exName(e)}</b><br><span class="small">${esc(p.variant)}</span><br>${todayLine(e).replace('Plan: ','')}${p.held?'<br><span class="small">Steigerung pausiert</span>':''}</span><button data-go="${e}">Los</button></div>`; }).join('');
+    return `<div class="stat"><span><b>${exName(e)}</b><br><span class="small">${esc(p.variant)}</span><br>${todayLine(e).replace('Plan: ','')}${p.held?'<br><span class="small">Steigerung pausiert</span>':''}${e === 'bridge' && p.target >= 60 && p.variant === EX.bridge.vars[0] ? '<br><span class="small">Zu leicht? Unten auf „Einbeinig“ wechseln, mit 4 × 15 s (2 Sätze je Seite)</span>' : ''}</span><button data-go="${e}">Los</button></div>`; }).join('');
   h += '</div>';
 
   // Status
