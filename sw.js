@@ -1,5 +1,5 @@
 // Bei jedem Update die Versionsnummer erhöhen (v1 -> v2 ...), damit das Handy die neuen Dateien lädt.
-const CACHE = 'hangpull-v12';
+const CACHE = 'hangpull-v13';
 const META = 'hangpull-meta';   // Erinnerungs-Einstellungen, wird bei Updates NICHT gelöscht
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
@@ -66,7 +66,7 @@ function decide(meta, entries, now){
   const since = last ? Math.round((new Date(today) - new Date(last)) / 864e5) : null;
   const planDay = meta.days && meta.days.includes(new Date(now).getDay());
   if (planDay){
-    const list = meta.planEx.map(x => `${x.name} ${x.sets}×${x.target} ${x.unit}`).join(', ');
+    const list = meta.planEx.map(x => `${x.name} ${x.goal || x.sets + "×" + x.target} ${x.unit}`).join(', ');
     return { title: 'Heute ist Trainingstag 💪', body: (since && since > 1 ? `Letztes Training vor ${since} Tagen. ` : '') + (list || 'Zeit für ein paar Sätze.') };
   }
   if (since !== null && since >= meta.inactiveDays)

@@ -2,7 +2,7 @@
 
 Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, Deep Squat, Shaolin-Reiterstand, Bear Plank und Klimmzüge. Keine APK, kein Konto, keine Cloud – alle Daten bleiben auf dem Handy.
 
-**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v12**
+**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v13**
 
 ## Funktionen
 
@@ -22,10 +22,10 @@ Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, D
 
 ### Trainingsplan (adaptiv)
 - Einstellbar: Trainingstage, Tempo (vorsichtig/normal/ehrgeizig), je Übung an/aus, Variante, Sätze, Startziel. Ziele jederzeit manuell änderbar.
-- **Steigerung:** nach 3/2/1 geschafften Einheiten (je nach Tempo). Halten +10 % (mind. +5 s), Klimmzüge +1 Wdh. (ab 12 Wdh. ein Satz mehr, zurück auf 8). Klar übertroffen (+15 % bzw. +2 Wdh.) zählt doppelt.
-- **Regelmäßig** (≥ 80 % der Plantage in 14 Tagen): Steigerung eine Einheit früher.
+- **Steigerung:** nach 3/2/1 geschafften Einheiten (je nach Tempo). Halten +10 % (mind. +5 s), Klimmzüge +1 Wdh. in einem Satz (3×3 → 4+3+3 → 4+4+3 → 3×4; nach 12 Wdh. in allen Sätzen ein Satz mehr, zurück auf 8). Klar übertroffen (+15 % bzw. +2 Wdh. je Satz) zählt doppelt. Nicht geschafft: Ziel bleibt.
+- **Regelmäßig** (≥ 80 % der Plantage in 14 Tagen): Klimmzüge steigen eine Einheit früher, Halteübungen nicht.
 - **Nachlassend** (< 50 %): Steigerung pausiert.
-- **Pausen:** ab 7/14/28 Tagen Ziel −10/20/30 %. Zweimal deutlich verfehlt (< 80 %): −10 %.
+- **Pausen:** ab 7/14/28 Tagen Ziel −10/20/30 %. Zweimal deutlich verfehlt (< 80 %): −10 % (Klimmzüge mind. eine Wdh. weniger).
 - Satzanzeige: ● Ziel erreicht · ◐ Satz gemacht, Ziel verfehlt · ○ offen.
 - „Los“ springt direkt zur Übung mit Planziel. Status (Regelmäßigkeit, letztes Training) und Liste der letzten Anpassungen mit Grund.
 
