@@ -2,7 +2,7 @@
 
 Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, Deep Squat, Shaolin-Reiterstand, Bear Plank und Klimmzüge. Keine APK, kein Konto, keine Cloud – alle Daten bleiben auf dem Handy.
 
-**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v11**
+**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v12**
 
 ## Funktionen
 
@@ -28,6 +28,11 @@ Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, D
 - **Pausen:** ab 7/14/28 Tagen Ziel −10/20/30 %. Zweimal deutlich verfehlt (< 80 %): −10 %.
 - Satzanzeige: ● Ziel erreicht · ◐ Satz gemacht, Ziel verfehlt · ○ offen.
 - „Los“ springt direkt zur Übung mit Planziel. Status (Regelmäßigkeit, letztes Training) und Liste der letzten Anpassungen mit Grund.
+
+### Aufwärmen
+- Karte oben im Reiter „Plan“: vier Schritte zum Abhaken (4–5 Min.), einmal für das ganze Training. Klappt zu, wenn alles erledigt ist; am nächsten Tag beginnt sie neu.
+- Zählt nicht als Trainingssatz. Ohne Klimmzüge im Plan entfallen die Schulterblatt-Klimmzüge.
+- Klimmzüge stehen im Plan vor dem Dead Hang, damit der Griff frisch ist.
 
 ### Trainingserinnerungen
 - Benachrichtigung an Plantagen ohne Training und nach X Tagen ohne Training (einstellbar, Standard 3).
