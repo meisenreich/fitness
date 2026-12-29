@@ -167,12 +167,13 @@
   </div>
   <div class="card small">
     <b>So passt sich der Plan an</b><br>
-    • Eine Einheit ist <b>geschafft</b>, wenn alle Sätze das Ziel erreichen. Klar übertroffen (Halten +15 %, Klimmzüge +2) zählt doppelt.<br>
-    • Nach genug geschafften Einheiten steigt das Ziel (Halten +10 %, mind. +5 s; Klimmzüge +1 Wdh.; ab 12 Wdh. ein Satz mehr und zurück auf 8).<br>
-    • <b>Regelmäßig</b> (≥ 80 % der Plantage in 14 Tagen): Steigerung eine Einheit früher.<br>
+    • Eine Einheit ist <b>geschafft</b>, wenn alle Sätze das Ziel erreichen. Klar übertroffen (Halten +15 %, Klimmzüge +2 je Satz) zählt doppelt.<br>
+    • Ziel nicht geschafft: Es bleibt gleich, bis es klappt.<br>
+    • Nach genug geschafften Einheiten steigt das Ziel (Halten +10 %, mind. +5 s). <b>Klimmzüge</b> steigen nur um eine Wiederholung in einem Satz: 3×3 → 4+3+3 → 4+4+3 → 3×4. Die Reihenfolge der Sätze ist egal. Nach 12 Wdh. in allen Sätzen kommt ein Satz dazu und es geht mit 8 weiter.<br>
+    • <b>Regelmäßig</b> (≥ 80 % der Plantage in 14 Tagen): Klimmzüge steigen eine Einheit früher. Halteübungen nicht, weil dort jeder Schritt größer ist.<br>
     • <b>Training lässt nach</b> (&lt; 50 %): keine Steigerung, bis es wieder regelmäßiger wird.<br>
     • <b>Pause</b> seit dem letzten Training: ab 7 Tagen −10 %, ab 14 Tagen −20 %, ab 28 Tagen −30 %.<br>
-    • Zweimal hintereinander deutlich verfehlt (&lt; 80 %): Ziel −10 %.<br>
+    • Zweimal hintereinander deutlich verfehlt (&lt; 80 %): Ziel −10 % (Klimmzüge mind. eine Wiederholung weniger).<br>
     • Ausgewertet wird jeweils am Folgetag – das heutige Training wirkt also ab dem nächsten Mal.
   </div>
 </section>
@@ -753,15 +754,29 @@ const isPlanDay = k => plan && plan.days.includes(keyToDate(k).getDay());
 function vals(e, k){ return entries.filter(x => x.type === e && dayKey(x.ts) === k).map(x => e === 'pull' ? x.reps : x.sec); }
 function roundT(e, t){ return e === 'pull' ? Math.max(1, Math.round(t)) : (t >= 20 ? Math.max(5, Math.round(t/5)*5) : Math.max(5, Math.round(t))); }
 
+// Ziel je Satz, schwerste zuerst. Klimmzüge: p.plus Sätze haben eine Wdh. mehr (3 Sätze, Ziel 3, plus 1 = 4+3+3)
+const goals = p => Array.from({length:p.sets}, (_, i) => p.target + (i < (p.plus || 0) ? 1 : 0));
+const goalText = p => p.plus ? goals(p).join('+') : p.sets + '×' + p.target;
+const sum = a => a.reduce((s, x) => s + x, 0);
+// Welche Sätze haben ein Ziel erreicht? Die Reihenfolge ist egal, jeder Satz nimmt das höchste noch offene Ziel.
+function hitMarks(v, p){
+  const open = goals(p);
+  return v.map(x => {
+    if (!open.length) return x >= p.target;
+    const i = open.findIndex(g => x >= g);
+    if (i < 0) return false;
+    open.splice(i, 1); return true;
+  });
+}
+
 // Bewertung einer Einheit: strong | ok | partial | fail
 function rate(e, v, p){
-  const top = v.slice().sort((a,b) => b-a).slice(0, p.sets);
-  const hits = v.filter(x => x >= p.target).length;
-  if (hits >= p.sets){
-    const strong = e === 'pull' ? top.every(x => x >= p.target + 2) : top.every(x => x >= p.target * 1.15);
+  const g = goals(p), top = v.slice().sort((a,b) => b-a).slice(0, p.sets);
+  if (top.length >= p.sets && top.every((x,i) => x >= g[i])){
+    const strong = top.every((x,i) => e === 'pull' ? x >= g[i] + 2 : x >= g[i] * 1.15);
     return strong ? 'strong' : 'ok';
   }
-  const vol = top.reduce((s,x) => s + Math.min(x, p.target), 0) / (p.sets * p.target);
+  const vol = sum(top.map((x,i) => Math.min(x, g[i]))) / sum(g);
   return vol >= .8 ? 'partial' : 'fail';
 }
 
@@ -778,31 +793,51 @@ function adherence(atKey){
   return planned < 2 ? null : Math.min(1, done / planned);
 }
 
-function setTarget(e, newT, why, day, newSets){
-  const p = plan.ex[e], from = p.sets + '×' + p.target;
-  if (newSets) p.sets = newSets;
-  p.target = roundT(e, newT); p.streak = 0; p.fail = 0;
-  const to = p.sets + '×' + p.target;
+function setTarget(e, newT, why, day, sets, plus){
+  const p = plan.ex[e], from = goalText(p);
+  if (sets) p.sets = sets;
+  p.target = roundT(e, newT); p.plus = plus || 0; p.streak = 0; p.fail = 0;
+  const to = goalText(p);
   if (from !== to){ plan.log.unshift({day, e, from, to, why}); plan.log = plan.log.slice(0, 40); }
+}
+// Klimmzüge: Gesamtzahl gleichmäßig auf die Sätze verteilen (10 auf 3 Sätze = 4+3+3)
+function setPullTotal(total, why, day){
+  const n = plan.ex.pull.sets, t = Math.max(n, Math.floor(total));
+  setTarget('pull', Math.floor(t / n), why, day, n, t % n);
 }
 function increase(e, day, why){
   const p = plan.ex[e];
   if (e === 'pull'){
-    if (p.target + 1 > 12 && p.sets < 5) setTarget(e, 8, why + ' (+1 Satz)', day, p.sets + 1);
-    else setTarget(e, p.target + 1, why, day);
+    if (p.target >= 12 && p.sets < 5) setTarget(e, 8, why + ' (+1 Satz)', day, p.sets + 1);
+    else setPullTotal(sum(goals(p)) + 1, why, day);
   } else setTarget(e, p.target + Math.max(5, p.target * PCT[plan.tempo]), why, day);
+}
+function decrease(e, f, why, day){
+  const p = plan.ex[e];
+  if (e === 'pull'){ const t = sum(goals(p)); setPullTotal(Math.min(t - 1, t * f), why, day); }
+  else setTarget(e, p.target * f, why, day);
+}
+// Bis v12 stieg das Klimmzug-Ziel in allen Sätzen zugleich. Kam das aktuelle Ziel so zustande, einmalig auf den kleineren Schritt zurück.
+function softenOldPull(day){
+  const p = plan.ex.pull;
+  if (!p || p.plus !== undefined) return;
+  p.plus = 0;
+  const l = plan.log.find(x => x.e === 'pull');
+  if (l && l.why !== 'Manuell geändert' && l.to === goalText(p) && l.from === p.sets + '×' + (p.target - 1))
+    setPullTotal(p.sets * (p.target - 1) + 1, 'Kleinere Schritte', day);
 }
 function gapCut(e, lastKey, nowKey){
   const p = plan.ex[e], gap = diffDays(lastKey, nowKey);
   if (gap < 7 || p.gapFor === lastKey) return;
   const f = gap >= 28 ? .7 : gap >= 14 ? .8 : .9;
   p.gapFor = lastKey;
-  setTarget(e, e === 'pull' ? Math.min(p.target - 1, p.target * f) : p.target * f, gap + ' Tage Pause – Wiedereinstieg', nowKey);
+  decrease(e, f, gap + ' Tage Pause – Wiedereinstieg', nowKey);
 }
 
 function processPlan(){
   if (!plan || !plan.active) return;
   const today = todayKey();
+  softenOldPull(today);
   for (let k = addDays(plan.lastEval, 1); k < today; k = addDays(k, 1)){
     const adh = adherence(k);
     for (const e of PLAN_EX){
@@ -816,11 +851,13 @@ function processPlan(){
         if (adh !== null && adh < .5){ p.held = true; continue; }   // nachlassendes Training: halten
         p.held = false;
         p.streak += r === 'strong' ? 2 : 1;
-        const need = Math.max(1, NEED[plan.tempo] - (adh !== null && adh >= .8 ? 1 : 0));
-        if (p.streak >= need) increase(e, k, r === 'strong' ? 'Ziel klar übertroffen' : (adh >= .8 ? 'Regelmäßig & geschafft' : 'Geschafft'));
+        // Bonus für Regelmäßigkeit nur bei Klimmzügen: +5 s in jeder Einheit wären auf Dauer zu viel
+        const bonus = e === 'pull' && adh !== null && adh >= .8;
+        const need = Math.max(1, NEED[plan.tempo] - (bonus ? 1 : 0));
+        if (p.streak >= need) increase(e, k, r === 'strong' ? 'Ziel klar übertroffen' : (bonus ? 'Regelmäßig & geschafft' : 'Geschafft'));
       } else if (r === 'fail'){
         p.streak = 0; p.fail++;
-        if (p.fail >= 2) setTarget(e, e === 'pull' ? p.target - 1 : p.target * .9, '2× deutlich verfehlt', k);
+        if (p.fail >= 2) decrease(e, .9, '2× deutlich verfehlt', k);
       }
     }
   }
@@ -840,13 +877,13 @@ function nextPlanDay(){
 }
 function todayLine(e){
   if (!planOn(e)) return '';
-  const p = plan.ex[e], v = vals(e, todayKey()), hits = v.filter(x => x >= p.target).length;
+  const p = plan.ex[e], v = vals(e, todayKey()), marks = hitMarks(v, p), hits = marks.filter(Boolean).length;
   // ● Ziel erreicht · ◐ Satz gemacht, Ziel verfehlt · ○ offen
   const dots = Array.from({length: Math.max(p.sets, v.length)}, (_, i) =>
     i >= v.length ? '<span style="color:var(--mut)">○</span>'
-    : v[i] >= p.target ? '<span style="color:var(--ok)">●</span>' : '<span style="color:var(--acc)">◐</span>').join(' ');
+    : marks[i] ? '<span style="color:var(--ok)">●</span>' : '<span style="color:var(--acc)">◐</span>').join(' ');
   const st = hits >= p.sets ? ' ✓ Ziel erreicht' : v.length >= p.sets ? ' · alle Sätze gemacht' : ` · Satz ${v.length}/${p.sets}`;
-  return `Plan: ${p.sets} × ${p.target} ${unit(e)} &nbsp; ${dots}<span class="small">${st}</span>`;
+  return `Plan: ${goalText(p).replace('×', ' × ')} ${unit(e)} &nbsp; ${dots}<span class="small">${st}</span>`;
 }
 
 /* ---------- Aufwärmen (Häkchen gelten nur für heute, zählen nicht als Trainingssätze) ---------- */
@@ -896,7 +933,8 @@ function renderPlan(){
       <div class="chk"><input type="checkbox" class="on" id="pe-${e}" ${p.on?'checked':''}><label for="pe-${e}" style="margin:0;color:var(--txt)"><b>${exName(e)}</b></label></div>
       <select class="var">${exVars(e).map(v => `<option ${v===p.variant?'selected':''}>${esc(v)}</option>`).join('')}</select>
       <div class="row"><div><label>Sätze</label><input class="sets" type="number" inputmode="numeric" min="1" max="10" value="${p.sets}"></div>
-      <div><label>Ziel (${unit(e)})</label><input class="tgt" type="number" inputmode="numeric" min="1" value="${p.target}"></div></div></div>`;
+      <div><label>Ziel (${unit(e)})</label><input class="tgt" type="number" inputmode="numeric" min="1" value="${p.target}"></div>
+      ${e === 'pull' ? `<div><label>Sätze mit +1</label><input class="plus" type="number" inputmode="numeric" min="0" value="${p.plus || 0}"></div>` : ''}</div></div>`;
   }).join('');
   $('planFormTitle').textContent = plan && plan.active ? 'Plan anpassen' : 'Plan einrichten';
   $('planSave').textContent = plan && plan.active ? 'Änderungen speichern' : 'Plan starten';
@@ -918,7 +956,7 @@ function renderPlan(){
   const last = entries.length ? dayKey(entries.at(-1).ts) : null, since = last ? diffDays(last, tk) : null;
   let msg, col;
   if (adh === null){ msg = 'Plan läuft noch keine zwei Wochen – Regelmäßigkeit wird gerade ermittelt.'; col = 'var(--mut)'; }
-  else if (adh >= .8){ msg = 'Sehr regelmäßig 💪 – Ziele steigen eine Einheit früher.'; col = 'var(--ok)'; }
+  else if (adh >= .8){ msg = 'Sehr regelmäßig 💪 – Klimmzüge steigen eine Einheit früher.'; col = 'var(--ok)'; }
   else if (adh >= .5){ msg = 'Ordentlich – normales Steigerungstempo.'; col = 'var(--txt)'; }
   else { msg = 'Training hat nachgelassen – Steigerungen pausiert. Weniger Trainingstage einplanen?'; col = 'var(--acc)'; }
   h += `<div class="card"><h2>Status</h2>
@@ -934,6 +972,11 @@ function renderPlan(){
   $('planMain').innerHTML = h;
 }
 
+// Neue Sätze oder neues Ziel von Hand: „Sätze mit +1“ beginnt wieder bei 0
+$('planEx').addEventListener('input', ev => {
+  const plus = ev.target.closest('.pex').querySelector('.plus');
+  if (plus && ev.target.matches('.sets,.tgt')) plus.value = 0;
+});
 $('planSave').onclick = () => {
   const days = [...$('planDays').querySelectorAll('input:checked')].map(i => +i.value);
   if (!days.length) return toast('Mindestens einen Trainingstag wählen');
@@ -945,8 +988,10 @@ $('planSave').onclick = () => {
     const sets = Math.max(1, Math.min(10, +row.querySelector('.sets').value || 1));
     const tgt = roundT(e, +row.querySelector('.tgt').value || 1);
     const p = plan.ex[e] = {...old, on: row.querySelector('.on').checked, variant: row.querySelector('.var').value};
-    if (!fresh && (old.sets !== sets || old.target !== tgt)) plan.log.unshift({day:tk, e, from:old.sets+'×'+old.target, to:sets+'×'+tgt, why:'Manuell geändert'});
-    if (fresh || old.sets !== sets || old.target !== tgt){ p.sets = sets; p.target = tgt; p.streak = 0; p.fail = 0; }
+    const pl = row.querySelector('.plus'), plus = pl ? Math.max(0, Math.min(sets - 1, +pl.value || 0)) : 0;
+    const changed = old.sets !== sets || old.target !== tgt || (old.plus || 0) !== plus;
+    if (fresh || changed){ p.sets = sets; p.target = tgt; p.plus = plus; p.streak = 0; p.fail = 0; }
+    if (!fresh && changed) plan.log.unshift({day:tk, e, from:old.sets ? goalText(old) : '–', to:goalText(p), why:'Manuell geändert'});
   });
   savePlan(); toast(fresh ? 'Plan gestartet' : 'Plan gespeichert'); refresh();
 };
@@ -969,7 +1014,7 @@ async function syncReminderMeta(){
       enabled: $('remOn').checked,
       inactiveDays: Math.max(1, +$('remDays').value || 3),
       days: plan && plan.active ? plan.days : null,
-      planEx: plan && plan.active ? PLAN_EX.filter(planOn).map(e => ({type:e, name:exName(e), sets:plan.ex[e].sets, target:plan.ex[e].target, unit:unit(e)})) : []
+      planEx: plan && plan.active ? PLAN_EX.filter(planOn).map(e => ({type:e, name:exName(e), sets:plan.ex[e].sets, target:plan.ex[e].target, goal:goalText(plan.ex[e]), unit:unit(e)})) : []
     };
     const c = await caches.open('hangpull-meta');
     const old = await c.match('./__reminder'); const prev = old ? await old.json() : {};
