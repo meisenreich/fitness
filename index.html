@@ -51,6 +51,13 @@
   .small{font-size:13px;color:var(--mut)}
   .chk{display:flex;align-items:center;gap:10px;margin:8px 0}
   .chk input{width:22px;height:22px}
+  .warm summary{font-weight:700;padding:4px 0;cursor:pointer}
+  .warm .chk{align-items:flex-start;margin:0;padding:10px 0;border-top:1px solid var(--line)}
+  .warm .chk input{flex:none}
+  .warm .chk label{flex:1;margin:0;color:var(--txt);font-size:16px}
+  .warm .chk .small{display:block}
+  .warm p{margin:8px 0 0}
+  .warm a{color:var(--acc)}
   .days{display:flex;gap:6px;flex-wrap:wrap}
   .dchip input{display:none}
   .dchip span{display:inline-block;min-width:42px;text-align:center;padding:10px 6px;border-radius:10px;background:var(--line);color:var(--mut);font-weight:600}
@@ -140,6 +147,7 @@
 
 <!-- ============ PLAN ============ -->
 <section class="view" id="v-plan">
+  <div id="warmCard"></div>
   <div id="planMain"></div>
   <div class="card">
     <h2 id="planFormTitle">Plan einrichten</h2>
@@ -723,7 +731,7 @@ function chart(cv, pts, color){
 }
 
 /* ---------- TRAININGSPLAN (adaptiv) ---------- */
-const PLAN_EX = [...HOLD, 'pull'];
+const PLAN_EX = ['pull', ...HOLD];   // Klimmzüge zuerst: vor dem Dead Hang ist der Griff noch frisch
 const exName = e => e === 'pull' ? 'Klimmzüge' : EX[e].name;
 const exVars = e => e === 'pull' ? [...$('pVar').options].map(o => o.value) : EX[e].vars;
 const unit = e => e === 'pull' ? 'Wdh.' : 's';
@@ -841,7 +849,43 @@ function todayLine(e){
   return `Plan: ${p.sets} × ${p.target} ${unit(e)} &nbsp; ${dots}<span class="small">${st}</span>`;
 }
 
+/* ---------- Aufwärmen (Häkchen gelten nur für heute, zählen nicht als Trainingssätze) ---------- */
+const WARM = [
+  {id:'walk', t:'Zügig gehen oder Treppen steigen', d:'1–2 Minuten'},
+  {id:'back', t:'Katze-Kuh und Armkreise', d:'6–8 Mal im Vierfüßlerstand den Rücken rund und hohl machen, dann 10 Armkreise'},
+  {id:'legs', t:'Knie über die Zehen und Kniebeugen', d:'10 Mal je Seite, Ferse bleibt am Boden, dann 8–10 langsame Kniebeugen, jedes Mal etwas tiefer'},
+  {id:'scap', t:'Schulterblatt-Klimmzüge', d:'5–8 Mal an der Stange, Arme bleiben gestreckt – direkt vor den Klimmzügen', pull:true}
+];
+function warmDone(){
+  try{ const w = JSON.parse(localStorage.getItem('warm')); if (w && w.day === todayKey() && Array.isArray(w.done)) return w.done; }catch(_){}
+  return [];
+}
+let warmOpen = null;   // null = automatisch: offen, bis alles abgehakt ist
+function renderWarm(){
+  const pull = !(plan && plan.active) || planOn('pull');
+  const steps = WARM.filter(w => pull || !w.pull), done = warmDone(), n = steps.filter(w => done.includes(w.id)).length, all = n === steps.length;
+  $('warmCard').innerHTML = `<div class="card warm"><details ${(warmOpen === null ? !all : warmOpen) ? 'open' : ''}>
+    <summary>Aufwärmen · 4–5 Min. <span class="small" id="warmN"></span></summary>
+    <p class="small" style="margin-bottom:8px">Einmal für alles, nicht vor jeder Übung neu.</p>
+    ${steps.map(w => `<div class="chk"><input type="checkbox" id="w-${w.id}" data-warm="${w.id}" ${done.includes(w.id)?'checked':''}><label for="w-${w.id}">${w.t}<span class="small">${w.d}</span></label></div>`).join('')}
+    <p class="small"><b>Nicht ermüden:</b> Das Aufwärmen soll sich leicht anfühlen.</p>
+    <p class="small"><b>Nicht lange dehnen:</b> Über 60 s je Muskel kostet kurzfristig etwa 4–7,5 % Kraft (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6895680/" target="_blank" rel="noopener">Quelle</a>).</p>
+    ${pull ? '<p class="small"><b>Reihenfolge:</b> Klimmzüge vor dem Dead Hang, sonst ist der Griff schon müde.</p>' : ''}
+  </details></div>`;
+  $('warmN').innerHTML = all ? '<span class="pb">✓ erledigt</span>' : `${n}/${steps.length}`;
+}
+$('warmCard').addEventListener('change', ev => {
+  const id = ev.target.dataset.warm; if (!id) return;
+  const done = warmDone().filter(x => x !== id); if (ev.target.checked) done.push(id);
+  localStorage.setItem('warm', JSON.stringify({day:todayKey(), done}));
+  warmOpen = null; renderWarm();
+});
+$('warmCard').addEventListener('click', ev => {
+  const s = ev.target.closest('summary'); if (s) warmOpen = !s.parentElement.open;   // Auf-/Zuklappen merken
+});
+
 function renderPlan(){
+  renderWarm();
   // Formular
   const P = plan || {days:[1,3,5], tempo:'normal', ex:{}};
   $('planDays').innerHTML = WD.map(([d,l]) => `<label class="dchip"><input type="checkbox" value="${d}" ${P.days.includes(d)?'checked':''}><span>${l}</span></label>`).join('');
@@ -1117,6 +1161,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-'+b.dataset.v));
   $('title').textContent = b.dataset.v === 'hang' ? EX[curEx].name : TITLES[b.dataset.v];
   if (b.dataset.v === 'hist') renderHistory();
+  if (b.dataset.v === 'plan') renderWarm();   // neuer Tag: Häkchen zurücksetzen
 });
 
 /* ---------- Start ---------- */
