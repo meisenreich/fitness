@@ -2,7 +2,7 @@
 
 Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, Deep Squat, Shaolin-Reiterstand, Bear Plank und Klimmzüge. Keine APK, kein Konto, keine Cloud – alle Daten bleiben auf dem Handy.
 
-**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v13**
+**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v14**
 
 ## Funktionen
 
@@ -60,7 +60,7 @@ App öffnen → Hinweis „Keine Trainingsdaten auf diesem Gerät“ → **Aus S
 Fragt die App nach einem Neustart nach „Sicherung freigeben“: einmal tippen – bis dahin wird nicht gesichert.
 
 ## Updates
-Neue Dateien committen und in `sw.js` die Cache-Version (`hangpull-vN`) erhöhen. App auf dem Handy zweimal öffnen/schließen. Daten bleiben erhalten.
+Neue Dateien committen und dieselbe neue Nummer an drei Stellen eintragen: `CACHE` in `sw.js` (`hangpull-vN`), `APP_VERSION` in `index.html` und oben in dieser Datei. App auf dem Handy zweimal öffnen/schließen. Daten bleiben erhalten.
 
 ## Dateien
 | Datei | Inhalt |

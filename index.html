@@ -270,7 +270,7 @@
     <input type="file" id="imFile" accept="application/json,.json">
     <p class="small" id="persist"></p>
   </div>
-  <div class="card small">Version 11 · Ansage und Zähltöne beim Halten · offline nutzbar · keine Konten, keine Cloud</div>
+  <div class="card small">Version <span id="appVer"></span> · offline nutzbar · keine Konten, keine Cloud</div>
 </section>
 
 </main>
@@ -306,6 +306,10 @@ function addEntry(e){ return new Promise(r => { tx('readwrite').add(e).onsuccess
 function delEntry(id){ return new Promise(r => { tx('readwrite').delete(id).onsuccess = r; }); }
 function allEntries(){ return new Promise(r => { tx('readonly').getAll().onsuccess = ev => r(ev.target.result.sort((a,b)=>a.ts-b.ts)); }); }
 function clearAll(){ return new Promise(r => { tx('readwrite').clear().onsuccess = r; }); }
+
+/* ---------- Version: bei jedem Update zusammen mit CACHE in sw.js erhöhen ---------- */
+const APP_VERSION = 14;
+$('appVer').textContent = APP_VERSION;
 
 /* ---------- Einstellungen (localStorage, unkritisch) ---------- */
 const SET_KEYS = ['sSound','sVib','sVoice'];
@@ -1076,7 +1080,7 @@ async function bkPerm(h, ask){
 function bkSnapshot(){
   const settings = {};
   for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k !== 'plan' && k !== 'bkLast') settings[k] = localStorage.getItem(k); }
-  return {app:'hangpull', version:11, saved:new Date().toISOString(), entries, plan, settings};
+  return {app:'hangpull', version:APP_VERSION, saved:new Date().toISOString(), entries, plan, settings};
 }
 async function bkRead(h){
   try{ const f = await (await h.getFileHandle(BK_FILE)).getFile(); const d = JSON.parse(await f.text()); return Array.isArray(d.entries) ? d : null; }catch(_){ return null; }
@@ -1176,7 +1180,7 @@ function download(name, text, type){
   a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
 }
-$('exJson').onclick = () => download('hangpull-sicherung-'+todayKey()+'.json', JSON.stringify({app:'hangpull', version:11, entries, plan}, null, 1), 'application/json');
+$('exJson').onclick = () => download('hangpull-sicherung-'+todayKey()+'.json', JSON.stringify({app:'hangpull', version:APP_VERSION, entries, plan}, null, 1), 'application/json');
 $('exCsv').onclick = () => {
   const rows = [['datum','uhrzeit','typ','sekunden','wiederholungen','variante','kg']].concat(
     entries.map(e => [dayKey(e.ts), timeLabel(e.ts), e.type, e.sec ?? '', e.reps ?? '', e.variant, e.kg ?? '']));
