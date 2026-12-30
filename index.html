@@ -615,10 +615,12 @@ async function hStop(save, stopAt){
     holdRest(sec);
   } else { $('hTime').textContent = '0,0'; $('hSub').textContent = 'Abgebrochen'; }
 }
+// Es läuft immer nur eine Pause: Ein neuer Satz beendet auch die Pause der anderen Übung.
 let hRestTimer = 0;
-function stopHoldRest(){ clearInterval(hRestTimer); $('hRest').style.display = 'none'; }
+function stopHoldRest(){ clearInterval(hRestTimer); hRestTimer = 0; $('hRest').style.display = 'none'; }
 function holdRest(sec){
-  stopHoldRest();
+  if (hState !== 'idle') return;   // nächster Satz wurde schon gestartet
+  stopHoldRest(); stopPullRest();
   if (planOn(curEx) && vals(curEx, todayKey()).length >= plan.ex[curEx].sets){
     $('hRest').style.display = 'block'; $('hRest').textContent = 'Alle Sätze für heute gemacht 👍'; return;
   }
@@ -630,7 +632,7 @@ function holdRest(sec){
   const upd = () => {
     const left = Math.ceil((end - Date.now()) / 1000);
     if (left <= 0){
-      clearInterval(hRestTimer); wake(false);
+      clearInterval(hRestTimer); hRestTimer = 0; wake(false);
       $('hRest').textContent = 'Pause vorbei – nächster Satz!'; beep(1200,500); vib([300,100,300]); return;
     }
     if (left <= 3) beep(700,100);
@@ -642,7 +644,7 @@ function holdRest(sec){
 $('hRest').onclick = () => { stopHoldRest(); wake(false); };
 $('hBtn').onclick = () => {
   if (hState === 'idle'){
-    stopHoldRest(); stopSigTest(); speech.warmUp();
+    stopHoldRest(); stopPullRest(); stopSigTest(); speech.warmUp();
     wake(true); beep(1,1); exLock(true); // Audio per Tipp freischalten
     voice.start(onVoice);
     let n = Math.max(0, +$('hCd').value || 0);
@@ -665,7 +667,7 @@ function onVoice(kind, speechAt){
 /* ---------- KLIMMZÜGE ---------- */
 let reps = 0, restEnd = 0, restTimer = 0;
 const setReps = n => { reps = Math.max(0, n); $('pReps').textContent = reps; };
-$('pPlus').onclick = () => { setReps(reps+1); vib(30); };
+$('pPlus').onclick = () => { if (hRestTimer){ stopHoldRest(); wake(false); } setReps(reps+1); vib(30); };
 $('pMinus').onclick = () => { setReps(reps-1); vib(15); };
 $('pSave').onclick = async () => {
   if (reps < 1) return toast('Erst Wiederholungen zählen');
@@ -675,20 +677,23 @@ $('pSave').onclick = async () => {
   toast(reps > prev ? 'Neuer Rekord: '+reps+'!' : 'Satz gespeichert');
   setReps(0); await refresh(); startRest();
 };
+function stopPullRest(){ clearInterval(restTimer); restTimer = 0; $('pSub').textContent = 'Wiederholungen'; }
 function startRest(){
-  const s = +$('pRest').value || 0; clearInterval(restTimer);
-  if (s <= 0){ $('pSub').textContent = 'Wiederholungen'; return; }
+  const s = +$('pRest').value || 0; stopPullRest();
+  if (hState !== 'idle') return;   // Halteübung läuft
+  if (hRestTimer) stopHoldRest();
+  if (s <= 0){ wake(false); return; }
   beep(1,1); wake(true);
   restEnd = Date.now() + s*1000;
   const upd = () => {
     const left = Math.ceil((restEnd - Date.now())/1000);
-    if (left <= 0){ clearInterval(restTimer); $('pSub').textContent = 'Pause vorbei – nächster Satz!'; beep(1200,500); vib([300,100,300]); wake(false); return; }
+    if (left <= 0){ clearInterval(restTimer); restTimer = 0; $('pSub').textContent = 'Pause vorbei – nächster Satz!'; beep(1200,500); vib([300,100,300]); wake(false); return; }
     if (left <= 3) beep(700,100);
     $('pSub').textContent = 'Pause: ' + Math.floor(left/60) + ':' + String(left%60).padStart(2,'0') + '  (tippe Zahl zum Abbrechen)';
   };
   upd(); restTimer = setInterval(upd, 1000);
 }
-$('pReps').onclick = () => { clearInterval(restTimer); wake(false); $('pSub').textContent = 'Wiederholungen'; };
+$('pReps').onclick = () => { stopPullRest(); if (hState === 'idle' && !hRestTimer) wake(false); };
 
 /* ---------- Auswertung ---------- */
 let entries = null;
