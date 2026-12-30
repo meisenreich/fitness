@@ -248,7 +248,7 @@
   <div class="card">
     <h2>Sprachsteuerung (Halteübungen)</h2>
     <div class="chk"><input type="checkbox" id="sVoice"><label for="sVoice" style="margin:0">Mit Sprachbefehl stoppen</label></div>
-    <p class="small">Während Countdown und Halten hört die App zu. Befehle: <b>„Stopp“</b>, „Halt“, „Fertig“, „Ende“ (im Countdown auch „Abbrechen“). Die gespeicherte Zeit ist der Moment, in dem du zu sprechen beginnst. Beim ersten Mal fragt Chrome nach dem Mikrofon. Braucht meist Internet.</p>
+    <p class="small">Während Countdown und Halten hört die App zu. Statt der Ansage kommen dabei Zähltöne. Befehle: <b>„Stopp“</b>, „Halt“, „Fertig“, „Ende“ (im Countdown auch „Abbrechen“). Die gespeicherte Zeit ist der Moment, in dem du zu sprechen beginnst. Beim ersten Mal fragt Chrome nach dem Mikrofon. Braucht meist Internet.</p>
     <p class="small" id="voiceInfo"></p>
   </div>
   <div class="card">
@@ -313,7 +313,7 @@ function allEntries(){ return new Promise(r => { tx('readonly').getAll().onsucce
 function clearAll(){ return new Promise(r => { tx('readwrite').clear().onsuccess = r; }); }
 
 /* ---------- Version: bei jedem Update zusammen mit CACHE in sw.js erhöhen ---------- */
-const APP_VERSION = 15;
+const APP_VERSION = 17;
 $('appVer').textContent = APP_VERSION;
 
 /* ---------- Einstellungen (localStorage, unkritisch) ---------- */
@@ -414,11 +414,13 @@ const speech = {
 };
 function tickMode(){
   const m = $('sTickMode').value;
-  return m === 'say' && (!$('sSound').checked || !speech.ready()) ? 'count' : m;
+  // Sprachausgabe und Spracherkennung teilen sich auf Android denselben Google-Dienst: nicht gleichzeitig nutzen
+  return m === 'say' && (!$('sSound').checked || (SR && $('sVoice').checked) || !speech.ready()) ? 'count' : m;
 }
 function sigInfo(){
   const v = speech.voice();
   $('sigInfo').textContent = $('sTickMode').value !== 'say' ? '' :
+    SR && $('sVoice').checked ? 'Solange „Mit Sprachbefehl stoppen“ an ist, kommen Zähltöne statt der Ansage.' :
     !v ? 'Keine deutsche Stimme verfügbar – es kommen Zähltöne.' :
     speech.failed ? 'Die Stimme hat nicht reagiert – es kommen Zähltöne.' :
     v.localService ? 'Deutsche Stimme auf dem Gerät gefunden.' : 'Die deutsche Stimme braucht Internet, offline kommen Zähltöne.';
@@ -471,19 +473,36 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* ---------- Sprachbefehle ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const STOP_WORDS = /\b(stopp?|halt|fertig|ende|schluss)\b/i;
+const STOP_WORDS = /\b(stopp?(en|t)?|halt|fertig|ende|schluss)\b/i;
 const CANCEL_WORDS = /\babbrechen\b/i;
+const MIC_ERR = {
+  'not-allowed': 'Mikrofon nicht erlaubt – in Chrome: Website-Einstellungen → Mikrofon → Zulassen.',
+  'service-not-allowed': 'Spracherkennung ist auf diesem Gerät nicht erlaubt.',
+  'network': 'Spracherkennung braucht hier Internet.',
+  'audio-capture': 'Mikrofon ist gerade nicht verfügbar.',
+  'language-not-supported': 'Deutsche Spracherkennung ist nicht verfügbar.'
+};
 const voice = {
-  rec: null, on: false, speechAt: 0, handler: null,
+  rec: null, on: false, speechAt: 0, handler: null, timer: 0, tries: 0,
   start(handler){
     this.handler = handler;
     if (!SR || !$('sVoice').checked || this.on) return;
-    this.on = true; this.speechAt = 0;
-    const r = this.rec = new SR();
+    this.on = true; this.speechAt = 0; this.tries = 0;
+    $('voiceInfo').textContent = '';
+    voiceBadge('Mikrofon startet …');
+    this.listen();
+  },
+  // Jeder Durchlauf bekommt ein neues Objekt; Ereignisse alter Objekte zählen nicht mehr
+  listen(){
+    const r = this.rec = new SR(), live = () => this.on && this.rec === r;
+    let failed = false;
     r.lang = 'de-DE'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+    r.onstart = () => { if (!live()) return; clearTimeout(this.timer); voiceBadge('🎤 Hört zu – sag „Stopp“'); };
     // Eigene Signale nicht als Sprechbeginn werten, sonst wird eine zu frühe Stoppzeit gespeichert
-    r.onspeechstart = () => { this.speechAt = performance.now() < echoUntil ? 0 : performance.now(); };
+    r.onspeechstart = () => { if (live()) this.speechAt = performance.now() < echoUntil ? 0 : performance.now(); };
     r.onresult = ev => {
+      if (!live()) return;
+      this.tries = 0;
       for (let i = ev.resultIndex; i < ev.results.length; i++){
         for (let a = 0; a < ev.results[i].length; a++){
           const t = ev.results[i][a].transcript;
@@ -493,24 +512,36 @@ const voice = {
       }
     };
     r.onerror = ev => {
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed'){ this.on = false; $('voiceInfo').textContent = 'Mikrofon nicht erlaubt – in Chrome: Website-Einstellungen → Mikrofon → Zulassen.'; }
-      else if (ev.error === 'network'){ $('voiceInfo').textContent = 'Spracherkennung braucht hier Internet.'; }
+      if (!live() || ev.error === 'no-speech' || ev.error === 'aborted') return;
+      const msg = MIC_ERR[ev.error] || 'Spracherkennung gestört (' + ev.error + ').';
+      failed = true; $('voiceInfo').textContent = msg; voiceBadge('⚠️ ' + msg);
+      if (ev.error.endsWith('not-allowed')){ this.on = false; clearTimeout(this.timer); }
     };
-    // Android beendet die Erkennung nach Sprechpausen -> automatisch neu starten
-    r.onend = () => { if (this.on) setTimeout(() => { if (this.on) try{ r.start(); }catch(_){} }, 150); };
-    try{ r.start(); }catch(_){}
-    voiceBadge(true);
+    // Android beendet die Erkennung nach Sprechpausen -> neu starten, bei Fehlern mit wachsendem Abstand
+    const again = () => { if (live()) this.retry(failed); };
+    r.onend = again;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { failed = true; again(); }, 15000);   // startet gar nicht (Zeit für die Mikrofon-Abfrage lassen)
+    try{ r.start(); }catch(_){ failed = true; again(); }
+  },
+  retry(failed){
+    const old = this.rec; this.rec = null;
+    if (old) try{ old.abort(); }catch(_){}
+    clearTimeout(this.timer);
+    this.tries = failed ? this.tries + 1 : 0;
+    this.timer = setTimeout(() => { if (this.on) this.listen(); }, Math.min(3000, 150 * 2 ** this.tries));
   },
   fire(kind){
     const h = this.handler, at = this.speechAt; this.stop();
     if (h) h(kind, at);
   },
   stop(){
-    this.on = false; this.handler = null; voiceBadge(false);
-    if (this.rec){ try{ this.rec.abort(); }catch(_){} this.rec = null; }
+    this.on = false; this.handler = null; clearTimeout(this.timer); voiceBadge('');
+    const r = this.rec; this.rec = null;
+    if (r) try{ r.abort(); }catch(_){}
   }
 };
-function voiceBadge(on){ $('hMic').style.display = on ? 'block' : 'none'; }
+function voiceBadge(text){ $('hMic').textContent = text; $('hMic').style.display = text ? 'block' : 'none'; }
 
 /* ---------- Hilfen ---------- */
 const fmtSec = s => s.toFixed(1).replace('.', ',');
@@ -607,7 +638,7 @@ function holdRest(sec){
   };
   $('hRest').style.display = 'block'; upd(); hRestTimer = setInterval(upd, 1000);
 }
-['sTickMode','sSound'].forEach(id => $(id).addEventListener('change', sigInfo));
+['sTickMode','sSound','sVoice'].forEach(id => $(id).addEventListener('change', sigInfo));
 $('hRest').onclick = () => { stopHoldRest(); wake(false); };
 $('hBtn').onclick = () => {
   if (hState === 'idle'){
