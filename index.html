@@ -313,7 +313,7 @@ function allEntries(){ return new Promise(r => { tx('readonly').getAll().onsucce
 function clearAll(){ return new Promise(r => { tx('readwrite').clear().onsuccess = r; }); }
 
 /* ---------- Version: bei jedem Update zusammen mit CACHE in sw.js erhöhen ---------- */
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 $('appVer').textContent = APP_VERSION;
 
 /* ---------- Einstellungen (localStorage, unkritisch) ---------- */
@@ -360,12 +360,17 @@ function loadSettings(){
 let ac, tones = [];
 let echoUntil = 0;   // bis dahin kann das Mikrofon eigene Signale hören
 const markEcho = ms => { echoUntil = Math.max(echoUntil, performance.now() + ms + 600); };
+function audio(){
+  ac = ac || new (window.AudioContext||window.webkitAudioContext)();
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+const track = o => { tones.push(o); o.onended = () => { tones = tones.filter(x => x !== o); }; };
 // Tonfolge: [[Frequenz, Dauer ms, Pause danach ms], ...]
 function playTones(seq){
   if (!$('sSound').checked) return;
   try{
-    ac = ac || new (window.AudioContext||window.webkitAudioContext)();
-    if (ac.state === 'suspended') ac.resume();
+    audio();
     const vol = .5 * $('sVol').value / 100;
     let t = ac.currentTime, total = 0;
     for (const [freq, ms, gap = 0] of seq){
@@ -374,7 +379,7 @@ function playTones(seq){
       g.gain.setValueAtTime(vol, t);
       g.gain.exponentialRampToValueAtTime(.001, end);
       o.start(t); o.stop(end);
-      tones.push(o); o.onended = () => { tones = tones.filter(x => x !== o); };
+      track(o);
       t = end + gap/1000; total += ms + gap;
     }
     markEcho(total);
@@ -385,50 +390,43 @@ function vib(p){ if ($('sVib').checked && navigator.vibrate) navigator.vibrate(p
 function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('on'); setTimeout(()=>el.classList.remove('on'),1800); }
 
 /* ---------- Ansage und Haltesignale ---------- */
+// Aufnahmen statt Sprachausgabe des Handys: die stört auf Android die Spracherkennung (Sprach-Stopp).
+// ansage.ogg enthält alle Teile hintereinander, hier [Beginn, Dauer] in Sekunden: s = Sekunden, m = Minuten
+const CLIPS = {s20:[0.0,0.68], noch:[0.77,0.41], plus:[1.27,1.13], ziel:[2.49,0.92], m1:[3.5,0.71], s5:[4.3,0.58], s10:[4.96,0.53], s15:[5.58,0.82], s25:[6.49,1.08], s30:[7.66,0.61], s35:[8.36,1.07], s40:[9.52,0.71], s45:[10.32,1.08], s50:[11.49,0.64], s55:[12.22,1.09], m2:[13.4,0.83], m3:[14.32,0.8], m4:[15.21,0.81], m5:[16.11,0.88], m6:[17.08,0.83], m7:[18.0,0.86], m8:[18.94,0.95], m9:[19.99,0.95], m10:[21.03,0.85]};
 const speech = {
-  failed: false, wait: 0, utter: null, later: 0,
-  voice(){
-    if (!('speechSynthesis' in window)) return null;
-    const de = speechSynthesis.getVoices().filter(v => /^de\b/i.test(v.lang.replace('_','-')));
-    return de.find(v => v.localService) || (navigator.onLine ? de[0] : null) || null;
+  buf: null, failed: false,
+  async load(){
+    try{
+      const data = await (await fetch('ansage.ogg')).arrayBuffer();
+      this.buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(data); this.failed = false;
+    }catch(_){ this.failed = true; }
+    sigInfo();
   },
-  ready(){ return !this.failed && !!this.voice(); },
-  // fallback läuft, wenn die Stimme nicht (rechtzeitig) startet
-  say(text, fallback, volume = $('sVol').value / 100){
-    this.cancel();
-    const u = this.utter = new SpeechSynthesisUtterance(text), v = this.voice();
-    u.voice = v; u.lang = v ? v.lang : 'de-DE'; u.volume = volume;
-    const fail = () => { if (this.utter !== u) return; this.cancel(); this.failed = true; sigInfo(); if (fallback) fallback(); };
-    u.onstart = () => { if (this.utter !== u) return; clearTimeout(this.wait); if (volume) markEcho(6000); };
-    u.onend = () => { if (this.utter !== u) return; clearTimeout(this.wait); this.utter = null; if (volume) echoUntil = performance.now() + 600; };
-    u.onerror = fail;
-    this.wait = setTimeout(fail, 1500);
-    speechSynthesis.speak(u);
-  },
-  cancel(){
-    clearTimeout(this.wait); clearTimeout(this.later);
-    if (this.utter){ this.utter = null; speechSynthesis.cancel(); echoUntil = Math.min(echoUntil, performance.now() + 600); }
-  },
-  // Stimme per Tipp auf Start stumm vorladen, damit die erste Ansage pünktlich kommt
-  warmUp(){ this.failed = false; if (tickMode() === 'say') this.say('eins', null, 0); }
+  // false, wenn es die Ansage nicht gibt
+  say(keys, delay = 0){
+    if (!this.buf || keys.some(k => !CLIPS[k])) return false;
+    try{
+      const c = audio(), g = c.createGain();
+      g.gain.value = $('sVol').value / 100; g.connect(c.destination);
+      let t = c.currentTime + delay;
+      for (const k of keys){
+        const [from, dur] = CLIPS[k], src = c.createBufferSource();
+        src.buffer = this.buf; src.connect(g); src.start(t, from, dur); track(src);
+        t += dur;
+      }
+      markEcho((t - c.currentTime) * 1000); return true;
+    }catch(_){ return false; }
+  }
 };
 function tickMode(){
   const m = $('sTickMode').value;
-  return m === 'say' && (!$('sSound').checked || !speech.ready()) ? 'count' : m;
+  return m === 'say' && (!$('sSound').checked || !speech.buf) ? 'count' : m;
 }
 function sigInfo(){
-  const v = speech.voice();
-  $('sigInfo').textContent = $('sTickMode').value !== 'say' ? '' :
-    !v ? 'Keine deutsche Stimme verfügbar – es kommen Zähltöne.' :
-    speech.failed ? 'Die Stimme hat nicht reagiert – es kommen Zähltöne.' :
-    v.localService ? 'Deutsche Stimme auf dem Gerät gefunden.' : 'Die deutsche Stimme braucht Internet, offline kommen Zähltöne.';
+  $('sigInfo').textContent = $('sTickMode').value === 'say' && speech.failed ? 'Ansage konnte nicht geladen werden – es kommen Zähltöne.' : '';
 }
-if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', sigInfo);
-function stopSignals(){ speech.cancel(); tones.forEach(o => { try{ o.stop(); }catch(_){} }); tones = []; }
-function spokenTime(s){
-  const m = Math.floor(s/60), r = s % 60;
-  return ((m ? (m === 1 ? 'eine Minute' : m + ' Minuten') : '') + (r ? ' ' + r : '')).trim();
-}
+function stopSignals(){ tones.forEach(o => { try{ o.stop(); }catch(_){} }); tones = []; echoUntil = Math.min(echoUntil, performance.now() + 600); }
+const timeClips = s => [s >= 60 && 'm' + Math.floor(s/60), s % 60 && 's' + s % 60].filter(Boolean);
 function countSignal(sec, over){
   const f = over ? 1320 : 660, seq = [], v = [];
   const add = (n, freq, ms, buzz = ms) => { for (let i = 0; i < n; i++){ seq.push([freq, ms, 130]); v.push(buzz, 130); } };
@@ -442,18 +440,18 @@ function tickSignal(kind, sec){
   stopSignals();
   if (mode === 'beep') return beep(over ? 1320 : 660, 80);
   if (mode === 'count') return countSignal(sec, over);
-  speech.say({held:'', left:'noch ', over:'Ziel plus '}[kind] + spokenTime(sec), () => countSignal(sec, over));
+  if (!speech.say([...{held:[], left:['noch'], over:['plus']}[kind], ...timeClips(sec)])) countSignal(sec, over);
 }
 function goalSignal(repeat){
   stopSignals();
   playTones([[880,130,30],[1109,130,30],[1480,400]]); vib([200,100,200]);
-  if (!repeat && tickMode() === 'say') speech.later = setTimeout(() => speech.say('Ziel erreicht'), 750);
+  if (!repeat && tickMode() === 'say') speech.say(['ziel'], .75);
 }
 let sigTimers = [];
 function stopSigTest(){ sigTimers.forEach(clearTimeout); sigTimers = []; stopSignals(); }
 $('sigTest').onclick = () => {
   if (hState !== 'idle') return toast('Erst die Übung stoppen');
-  stopSigTest(); speech.failed = false; sigInfo();
+  stopSigTest();
   tickSignal($('sTickRef').value, 20);
   sigTimers = [setTimeout(() => goalSignal(false), 2500), setTimeout(() => tickSignal('over', 10), 5500)];
 };
@@ -471,19 +469,36 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* ---------- Sprachbefehle ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const STOP_WORDS = /\b(stopp?|halt|fertig|ende|schluss)\b/i;
+const STOP_WORDS = /\b(stopp?(en|t)?|halt|fertig|ende|schluss)\b/i;
 const CANCEL_WORDS = /\babbrechen\b/i;
+const MIC_ERR = {
+  'not-allowed': 'Mikrofon nicht erlaubt – in Chrome: Website-Einstellungen → Mikrofon → Zulassen.',
+  'service-not-allowed': 'Spracherkennung ist auf diesem Gerät nicht erlaubt.',
+  'network': 'Spracherkennung braucht hier Internet.',
+  'audio-capture': 'Mikrofon ist gerade nicht verfügbar.',
+  'language-not-supported': 'Deutsche Spracherkennung ist nicht verfügbar.'
+};
 const voice = {
-  rec: null, on: false, speechAt: 0, handler: null,
+  rec: null, on: false, speechAt: 0, handler: null, timer: 0, tries: 0,
   start(handler){
     this.handler = handler;
     if (!SR || !$('sVoice').checked || this.on) return;
-    this.on = true; this.speechAt = 0;
-    const r = this.rec = new SR();
+    this.on = true; this.speechAt = 0; this.tries = 0;
+    $('voiceInfo').textContent = '';
+    voiceBadge('Mikrofon startet …');
+    this.listen();
+  },
+  // Jeder Durchlauf bekommt ein neues Objekt; Ereignisse alter Objekte zählen nicht mehr
+  listen(){
+    const r = this.rec = new SR(), live = () => this.on && this.rec === r;
+    let failed = false;
     r.lang = 'de-DE'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+    r.onstart = () => { if (!live()) return; clearTimeout(this.timer); voiceBadge('🎤 Hört zu – sag „Stopp“'); };
     // Eigene Signale nicht als Sprechbeginn werten, sonst wird eine zu frühe Stoppzeit gespeichert
-    r.onspeechstart = () => { this.speechAt = performance.now() < echoUntil ? 0 : performance.now(); };
+    r.onspeechstart = () => { if (live()) this.speechAt = performance.now() < echoUntil ? 0 : performance.now(); };
     r.onresult = ev => {
+      if (!live()) return;
+      this.tries = 0;
       for (let i = ev.resultIndex; i < ev.results.length; i++){
         for (let a = 0; a < ev.results[i].length; a++){
           const t = ev.results[i][a].transcript;
@@ -493,24 +508,36 @@ const voice = {
       }
     };
     r.onerror = ev => {
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed'){ this.on = false; $('voiceInfo').textContent = 'Mikrofon nicht erlaubt – in Chrome: Website-Einstellungen → Mikrofon → Zulassen.'; }
-      else if (ev.error === 'network'){ $('voiceInfo').textContent = 'Spracherkennung braucht hier Internet.'; }
+      if (!live() || ev.error === 'no-speech' || ev.error === 'aborted') return;
+      const msg = MIC_ERR[ev.error] || 'Spracherkennung gestört (' + ev.error + ').';
+      failed = true; $('voiceInfo').textContent = msg; voiceBadge('⚠️ ' + msg);
+      if (ev.error.endsWith('not-allowed')){ this.on = false; clearTimeout(this.timer); }
     };
-    // Android beendet die Erkennung nach Sprechpausen -> automatisch neu starten
-    r.onend = () => { if (this.on) setTimeout(() => { if (this.on) try{ r.start(); }catch(_){} }, 150); };
-    try{ r.start(); }catch(_){}
-    voiceBadge(true);
+    // Android beendet die Erkennung nach Sprechpausen -> neu starten, bei Fehlern mit wachsendem Abstand
+    const again = () => { if (live()) this.retry(failed); };
+    r.onend = again;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { failed = true; again(); }, 15000);   // startet gar nicht (Zeit für die Mikrofon-Abfrage lassen)
+    try{ r.start(); }catch(_){ failed = true; again(); }
+  },
+  retry(failed){
+    const old = this.rec; this.rec = null;
+    if (old) try{ old.abort(); }catch(_){}
+    clearTimeout(this.timer);
+    this.tries = failed ? this.tries + 1 : 0;
+    this.timer = setTimeout(() => { if (this.on) this.listen(); }, Math.min(3000, 150 * 2 ** this.tries));
   },
   fire(kind){
     const h = this.handler, at = this.speechAt; this.stop();
     if (h) h(kind, at);
   },
   stop(){
-    this.on = false; this.handler = null; voiceBadge(false);
-    if (this.rec){ try{ this.rec.abort(); }catch(_){} this.rec = null; }
+    this.on = false; this.handler = null; clearTimeout(this.timer); voiceBadge('');
+    const r = this.rec; this.rec = null;
+    if (r) try{ r.abort(); }catch(_){}
   }
 };
-function voiceBadge(on){ $('hMic').style.display = on ? 'block' : 'none'; }
+function voiceBadge(text){ $('hMic').textContent = text; $('hMic').style.display = text ? 'block' : 'none'; }
 
 /* ---------- Hilfen ---------- */
 const fmtSec = s => s.toFixed(1).replace('.', ',');
@@ -609,11 +636,11 @@ function holdRest(sec){
   };
   $('hRest').style.display = 'block'; upd(); hRestTimer = setInterval(upd, 1000);
 }
-['sTickMode','sSound'].forEach(id => $(id).addEventListener('change', sigInfo));
+$('sTickMode').addEventListener('change', sigInfo);
 $('hRest').onclick = () => { stopHoldRest(); wake(false); };
 $('hBtn').onclick = () => {
   if (hState === 'idle'){
-    stopHoldRest(); stopPullRest(); stopSigTest(); speech.warmUp();
+    stopHoldRest(); stopPullRest(); stopSigTest();
     wake(true); beep(1,1); exLock(true); // Audio per Tipp freischalten
     voice.start(onVoice);
     let n = Math.max(0, +$('hCd').value || 0);
@@ -1237,7 +1264,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
 
 /* ---------- Start ---------- */
 (async () => {
-  loadSettings(); sigInfo();
+  loadSettings(); speech.load();
   loadPlan();
   selectEx(curEx);
   await openDB();
