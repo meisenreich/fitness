@@ -2,7 +2,7 @@
 
 Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, Deep Squat, Shaolin-Reiterstand, Bear Plank, Schulterbrücke und Klimmzüge. Keine APK, kein Konto, keine Cloud – alle Daten bleiben auf dem Handy.
 
-**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v15**
+**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v16**
 
 ## Funktionen
 
@@ -13,7 +13,7 @@ Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, D
 - **Zielsignal:** eigene Dreitonfolge + Vibration, einmal oder alle 5 s; die Zeit wird grün. Danach zählen die Signale die Zeit über dem Ziel („Ziel plus zehn“).
 - Alles unter Einst. → Signale beim Halten, mit „Probe hören“.
 - **Stopp per Sprachbefehl** („Stopp“, „Halt“, „Fertig“, „Ende“, „Schluss“; im Countdown auch „Abbrechen“). Gespeichert wird der Moment, in dem du zu sprechen beginnst. Braucht Internet.
-- **Pause zwischen Sätzen:** automatisch 2× Haltezeit (60–180 s) oder fester Wert; 0 = aus. Signal am Ende, Antippen überspringt.
+- **Pause zwischen Sätzen:** automatisch 2× Haltezeit (60–180 s) oder fester Wert; 0 = aus. Signal am Ende, Antippen überspringt. Es läuft immer nur eine Pause: Beginnt bei einer anderen Übung ein neuer Satz, endet die alte.
 - Bestzeit je Übung und Variante. Bildschirm bleibt während Timer und Pause an.
 
 ### Klimmzüge
