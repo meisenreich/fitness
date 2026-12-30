@@ -2,14 +2,14 @@
 
 Offline-Web-App für Android (ausgelegt auf Pixel 7a / Chrome) für Dead Hang, Deep Squat, Shaolin-Reiterstand, Bear Plank, Schulterbrücke und Klimmzüge. Keine APK, kein Konto, keine Cloud – alle Daten bleiben auf dem Handy.
 
-**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v17**
+**App:** https://meisenreich.github.io/fitness/ · aktuelle Version: **v18**
 
 ## Funktionen
 
 ### Halten (Dead Hang, Deep Squat, Reiterstand, Bear Plank, Schulterbrücke)
 - Übung oben wählen (Hang | Squat | Reiter | Bear | Brücke), Variante je Übung.
 - Countdown, Stoppuhr mit Zehntelsekunden, optionales Ziel.
-- **Zwischensignale** als Ansage („zwanzig“), Zähltöne (lang = 1 Min., kurz = 10 s, tief = 5 s; auch als Vibration), einfacher Piep oder aus. Abstand 5–30 s, gehaltene Zeit oder Restzeit. Die Ansage kommt aus Aufnahmen in `ansage.ogg` und läuft offline und zusammen mit dem Sprach-Stopp.
+- **Zwischensignale** als Ansage („zwanzig“), Zähltöne (lang = 1 Min., kurz = 10 s, tief = 5 s; auch als Vibration), einfacher Piep oder aus. Abstand 5–30 s, gehaltene Zeit oder Restzeit. Die Ansage kommt aus Aufnahmen in `ansage-2.ogg` und läuft offline und zusammen mit dem Sprach-Stopp.
 - **Zielsignal:** eigene Dreitonfolge + Vibration, einmal oder alle 5 s; die Zeit wird grün. Danach zählen die Signale die Zeit über dem Ziel („Ziel plus zehn“).
 - Alles unter Einst. → Signale beim Halten, mit „Probe hören“.
 - **Stopp per Sprachbefehl** („Stopp“, „Halt“, „Fertig“, „Ende“, „Schluss“; im Countdown auch „Abbrechen“). Gespeichert wird der Moment, in dem du zu sprechen beginnst. Unter der Zeit steht, ob das Mikrofon zuhört oder warum nicht. Braucht Internet.
@@ -68,7 +68,7 @@ Neue Dateien committen und dieselbe neue Nummer an drei Stellen eintragen: `CACH
 |---|---|
 | `index.html` | gesamte App (Oberfläche, Logik, Speicherung) |
 | `sw.js` | Service Worker: Offline-Cache, Trainingserinnerungen |
-| `ansage.ogg` | gesprochene Ansagen, erzeugt mit Piper und der Stimme [Thorsten](https://github.com/thorstenMueller/Thorsten-Voice) (CC0); Schnittmarken in `index.html` (`CLIPS`) |
+| `ansage-2.ogg` | gesprochene Ansagen, erzeugt mit [Supertonic 3](https://github.com/supertone-inc/supertonic) (Modell unter OpenRAIL-M); Schnittmarken in `index.html` (`CLIPS`) |
 | `manifest.webmanifest` | App-Name, Symbole, Darstellung |
 | `icon.svg`, `icon-192.png`, `icon-512.png` | App-Symbole |
 
