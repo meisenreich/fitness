@@ -1,7 +1,7 @@
 // Bei jedem Update die Versionsnummer erhöhen (v1 -> v2 ...), damit das Handy die neuen Dateien lädt.
 const CACHE = 'hangpull-v17';
 const META = 'hangpull-meta';   // Erinnerungs-Einstellungen, wird bei Updates NICHT gelöscht
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
+const FILES = ['./', './index.html', './manifest.webmanifest', './ansage.ogg', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   // Einzeln cachen: eine fehlende Datei (z. B. Icon) verhindert nicht die Installation

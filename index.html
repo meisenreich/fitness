@@ -248,7 +248,7 @@
   <div class="card">
     <h2>Sprachsteuerung (Halteübungen)</h2>
     <div class="chk"><input type="checkbox" id="sVoice"><label for="sVoice" style="margin:0">Mit Sprachbefehl stoppen</label></div>
-    <p class="small">Während Countdown und Halten hört die App zu. Statt der Ansage kommen dabei Zähltöne. Befehle: <b>„Stopp“</b>, „Halt“, „Fertig“, „Ende“ (im Countdown auch „Abbrechen“). Die gespeicherte Zeit ist der Moment, in dem du zu sprechen beginnst. Beim ersten Mal fragt Chrome nach dem Mikrofon. Braucht meist Internet.</p>
+    <p class="small">Während Countdown und Halten hört die App zu. Befehle: <b>„Stopp“</b>, „Halt“, „Fertig“, „Ende“ (im Countdown auch „Abbrechen“). Die gespeicherte Zeit ist der Moment, in dem du zu sprechen beginnst. Beim ersten Mal fragt Chrome nach dem Mikrofon. Braucht meist Internet.</p>
     <p class="small" id="voiceInfo"></p>
   </div>
   <div class="card">
@@ -360,12 +360,17 @@ function loadSettings(){
 let ac, tones = [];
 let echoUntil = 0;   // bis dahin kann das Mikrofon eigene Signale hören
 const markEcho = ms => { echoUntil = Math.max(echoUntil, performance.now() + ms + 600); };
+function audio(){
+  ac = ac || new (window.AudioContext||window.webkitAudioContext)();
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+const track = o => { tones.push(o); o.onended = () => { tones = tones.filter(x => x !== o); }; };
 // Tonfolge: [[Frequenz, Dauer ms, Pause danach ms], ...]
 function playTones(seq){
   if (!$('sSound').checked) return;
   try{
-    ac = ac || new (window.AudioContext||window.webkitAudioContext)();
-    if (ac.state === 'suspended') ac.resume();
+    audio();
     const vol = .5 * $('sVol').value / 100;
     let t = ac.currentTime, total = 0;
     for (const [freq, ms, gap = 0] of seq){
@@ -374,7 +379,7 @@ function playTones(seq){
       g.gain.setValueAtTime(vol, t);
       g.gain.exponentialRampToValueAtTime(.001, end);
       o.start(t); o.stop(end);
-      tones.push(o); o.onended = () => { tones = tones.filter(x => x !== o); };
+      track(o);
       t = end + gap/1000; total += ms + gap;
     }
     markEcho(total);
@@ -385,52 +390,43 @@ function vib(p){ if ($('sVib').checked && navigator.vibrate) navigator.vibrate(p
 function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('on'); setTimeout(()=>el.classList.remove('on'),1800); }
 
 /* ---------- Ansage und Haltesignale ---------- */
+// Aufnahmen statt Sprachausgabe des Handys: die stört auf Android die Spracherkennung (Sprach-Stopp).
+// ansage.ogg enthält alle Teile hintereinander, hier [Beginn, Dauer] in Sekunden: s = Sekunden, m = Minuten
+const CLIPS = {s20:[0.0,0.68], noch:[0.77,0.41], plus:[1.27,1.13], ziel:[2.49,0.92], m1:[3.5,0.71], s5:[4.3,0.58], s10:[4.96,0.53], s15:[5.58,0.82], s25:[6.49,1.08], s30:[7.66,0.61], s35:[8.36,1.07], s40:[9.52,0.71], s45:[10.32,1.08], s50:[11.49,0.64], s55:[12.22,1.09], m2:[13.4,0.83], m3:[14.32,0.8], m4:[15.21,0.81], m5:[16.11,0.88], m6:[17.08,0.83], m7:[18.0,0.86], m8:[18.94,0.95], m9:[19.99,0.95], m10:[21.03,0.85]};
 const speech = {
-  failed: false, wait: 0, utter: null, later: 0,
-  voice(){
-    if (!('speechSynthesis' in window)) return null;
-    const de = speechSynthesis.getVoices().filter(v => /^de\b/i.test(v.lang.replace('_','-')));
-    return de.find(v => v.localService) || (navigator.onLine ? de[0] : null) || null;
+  buf: null, failed: false,
+  async load(){
+    try{
+      const data = await (await fetch('ansage.ogg')).arrayBuffer();
+      this.buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(data); this.failed = false;
+    }catch(_){ this.failed = true; }
+    sigInfo();
   },
-  ready(){ return !this.failed && !!this.voice(); },
-  // fallback läuft, wenn die Stimme nicht (rechtzeitig) startet
-  say(text, fallback, volume = $('sVol').value / 100){
-    this.cancel();
-    const u = this.utter = new SpeechSynthesisUtterance(text), v = this.voice();
-    u.voice = v; u.lang = v ? v.lang : 'de-DE'; u.volume = volume;
-    const fail = () => { if (this.utter !== u) return; this.cancel(); this.failed = true; sigInfo(); if (fallback) fallback(); };
-    u.onstart = () => { if (this.utter !== u) return; clearTimeout(this.wait); if (volume) markEcho(6000); };
-    u.onend = () => { if (this.utter !== u) return; clearTimeout(this.wait); this.utter = null; if (volume) echoUntil = performance.now() + 600; };
-    u.onerror = fail;
-    this.wait = setTimeout(fail, 1500);
-    speechSynthesis.speak(u);
-  },
-  cancel(){
-    clearTimeout(this.wait); clearTimeout(this.later);
-    if (this.utter){ this.utter = null; speechSynthesis.cancel(); echoUntil = Math.min(echoUntil, performance.now() + 600); }
-  },
-  // Stimme per Tipp auf Start stumm vorladen, damit die erste Ansage pünktlich kommt
-  warmUp(){ this.failed = false; if (tickMode() === 'say') this.say('eins', null, 0); }
+  // false, wenn es die Ansage nicht gibt
+  say(keys, delay = 0){
+    if (!this.buf || keys.some(k => !CLIPS[k])) return false;
+    try{
+      const c = audio(), g = c.createGain();
+      g.gain.value = $('sVol').value / 100; g.connect(c.destination);
+      let t = c.currentTime + delay;
+      for (const k of keys){
+        const [from, dur] = CLIPS[k], src = c.createBufferSource();
+        src.buffer = this.buf; src.connect(g); src.start(t, from, dur); track(src);
+        t += dur;
+      }
+      markEcho((t - c.currentTime) * 1000); return true;
+    }catch(_){ return false; }
+  }
 };
 function tickMode(){
   const m = $('sTickMode').value;
-  // Sprachausgabe und Spracherkennung teilen sich auf Android denselben Google-Dienst: nicht gleichzeitig nutzen
-  return m === 'say' && (!$('sSound').checked || (SR && $('sVoice').checked) || !speech.ready()) ? 'count' : m;
+  return m === 'say' && (!$('sSound').checked || !speech.buf) ? 'count' : m;
 }
 function sigInfo(){
-  const v = speech.voice();
-  $('sigInfo').textContent = $('sTickMode').value !== 'say' ? '' :
-    SR && $('sVoice').checked ? 'Solange „Mit Sprachbefehl stoppen“ an ist, kommen Zähltöne statt der Ansage.' :
-    !v ? 'Keine deutsche Stimme verfügbar – es kommen Zähltöne.' :
-    speech.failed ? 'Die Stimme hat nicht reagiert – es kommen Zähltöne.' :
-    v.localService ? 'Deutsche Stimme auf dem Gerät gefunden.' : 'Die deutsche Stimme braucht Internet, offline kommen Zähltöne.';
+  $('sigInfo').textContent = $('sTickMode').value === 'say' && speech.failed ? 'Ansage konnte nicht geladen werden – es kommen Zähltöne.' : '';
 }
-if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', sigInfo);
-function stopSignals(){ speech.cancel(); tones.forEach(o => { try{ o.stop(); }catch(_){} }); tones = []; }
-function spokenTime(s){
-  const m = Math.floor(s/60), r = s % 60;
-  return ((m ? (m === 1 ? 'eine Minute' : m + ' Minuten') : '') + (r ? ' ' + r : '')).trim();
-}
+function stopSignals(){ tones.forEach(o => { try{ o.stop(); }catch(_){} }); tones = []; echoUntil = Math.min(echoUntil, performance.now() + 600); }
+const timeClips = s => [s >= 60 && 'm' + Math.floor(s/60), s % 60 && 's' + s % 60].filter(Boolean);
 function countSignal(sec, over){
   const f = over ? 1320 : 660, seq = [], v = [];
   const add = (n, freq, ms, buzz = ms) => { for (let i = 0; i < n; i++){ seq.push([freq, ms, 130]); v.push(buzz, 130); } };
@@ -444,18 +440,18 @@ function tickSignal(kind, sec){
   stopSignals();
   if (mode === 'beep') return beep(over ? 1320 : 660, 80);
   if (mode === 'count') return countSignal(sec, over);
-  speech.say({held:'', left:'noch ', over:'Ziel plus '}[kind] + spokenTime(sec), () => countSignal(sec, over));
+  if (!speech.say([...{held:[], left:['noch'], over:['plus']}[kind], ...timeClips(sec)])) countSignal(sec, over);
 }
 function goalSignal(repeat){
   stopSignals();
   playTones([[880,130,30],[1109,130,30],[1480,400]]); vib([200,100,200]);
-  if (!repeat && tickMode() === 'say') speech.later = setTimeout(() => speech.say('Ziel erreicht'), 750);
+  if (!repeat && tickMode() === 'say') speech.say(['ziel'], .75);
 }
 let sigTimers = [];
 function stopSigTest(){ sigTimers.forEach(clearTimeout); sigTimers = []; stopSignals(); }
 $('sigTest').onclick = () => {
   if (hState !== 'idle') return toast('Erst die Übung stoppen');
-  stopSigTest(); speech.failed = false; sigInfo();
+  stopSigTest();
   tickSignal($('sTickRef').value, 20);
   sigTimers = [setTimeout(() => goalSignal(false), 2500), setTimeout(() => tickSignal('over', 10), 5500)];
 };
@@ -640,11 +636,11 @@ function holdRest(sec){
   };
   $('hRest').style.display = 'block'; upd(); hRestTimer = setInterval(upd, 1000);
 }
-['sTickMode','sSound','sVoice'].forEach(id => $(id).addEventListener('change', sigInfo));
+$('sTickMode').addEventListener('change', sigInfo);
 $('hRest').onclick = () => { stopHoldRest(); wake(false); };
 $('hBtn').onclick = () => {
   if (hState === 'idle'){
-    stopHoldRest(); stopPullRest(); stopSigTest(); speech.warmUp();
+    stopHoldRest(); stopPullRest(); stopSigTest();
     wake(true); beep(1,1); exLock(true); // Audio per Tipp freischalten
     voice.start(onVoice);
     let n = Math.max(0, +$('hCd').value || 0);
@@ -1268,7 +1264,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
 
 /* ---------- Start ---------- */
 (async () => {
-  loadSettings(); sigInfo();
+  loadSettings(); speech.load();
   loadPlan();
   selectEx(curEx);
   await openDB();
